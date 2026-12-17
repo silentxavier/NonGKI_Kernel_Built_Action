@@ -463,7 +463,7 @@ jobs:
     - name: Export kernel name from defconfig
       run: |
         DEFCONFIG_FILE="kernel_workspace/android-kernel/arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig"
-        RAW_LOCALVERSION=$(grep -oP 'CONFIG_LOCALVERSION="\K[^"]+' "$DEFCONFIG_FILE")
+        RAW_LOCALVERSION=$(grep -oP 'CONFIG_LOCALVERSION="\K[^"]+' "$DEFCONFIG_FILE" || true)
         KERNEL_NAME=$(echo "$RAW_LOCALVERSION" | sed 's/^-//')
         [ -z "$KERNEL_NAME" ] && KERNEL_NAME="CustomKernel"
         echo "KERNEL_LOCALVERSION=${KERNEL_NAME}" >> $GITHUB_ENV
