@@ -245,11 +245,6 @@ jobs:
             git apply $GITHUB_WORKSPACE/patches/KSU_REVERT.patch
         fi
 
-    - name: Setup NoMount nightly
-      run: |
-        cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
-        rm -rf fs/nomount
-        curl -LSs "https://raw.githubusercontent.com/maxsteeel/nomount/dev/kernel/setup.sh" | bash -s dev
 
     - name: Setup Configuration for kernel
       run: |
@@ -280,9 +275,6 @@ jobs:
         echo "$config" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
         done
         echo "# CONFIG_KSU_SUSFS is not set" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
-        echo "# CONFIG_XDP_SOCKETS is not set" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
-        echo 'CONFIG_LOCALVERSION=""' >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
-        echo "# CONFIG_LOCALVERSION_AUTO is not set" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
         fi
         if [ ${{ env.ADD_OVERLAYFS_CONFIG }} = true ]; then
             echo "CONFIG_OVERLAY_FS=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
