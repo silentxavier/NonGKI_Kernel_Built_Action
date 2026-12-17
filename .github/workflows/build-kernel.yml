@@ -222,7 +222,7 @@ jobs:
     - name: Download kernel source
       run: |
         cd $GITHUB_WORKSPACE/kernel_workspace
-        git clone --recursive ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
+        git init android-kernel && git -C android-kernel remote add origin ${{ env.KERNEL_SOURCE }} && git -C android-kernel fetch --depth=1 origin ${{ env.KERNEL_SOURCE_BRANCH }} && git -C android-kernel checkout --detach FETCH_HEAD && git -C android-kernel submodule update --init --recursive
 
     - name: Download source boot image
       if: env.BUILD_BOOT_IMG == 'true'
