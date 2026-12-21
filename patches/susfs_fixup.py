@@ -211,13 +211,13 @@ V2_IMPL = r"""
 void susfs_show_version(void __user **user_info)
 {
     char buf[16] = "v1.5.5";
-    if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
+    if (copy_to_user(*user_info, buf, sizeof(buf)))
         pr_err("susfs: copy_to_user failed in susfs_show_version\\n");
 }
 void susfs_show_variant(void __user **user_info)
 {
     char buf[16] = "NON-GKI";
-    if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
+    if (copy_to_user(*user_info, buf, sizeof(buf)))
         pr_err("susfs: copy_to_user failed in susfs_show_variant\\n");
 }
 void susfs_get_enabled_features(void __user **user_info)
@@ -244,7 +244,7 @@ void susfs_get_enabled_features(void __user **user_info)
 #ifdef CONFIG_KSU_SUSFS_SUS_SU
     strcat(buf, "CONFIG_KSU_SUSFS_SUS_SU\\n");
 #endif
-    if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
+    if (copy_to_user(*user_info, buf, sizeof(buf)))
         pr_err("susfs: copy_to_user failed in susfs_get_enabled_features\\n");
 }
 void susfs_set_current_proc_no_su(void)
@@ -289,3 +289,27 @@ def fix_extra_works(src):
 
 edit("fs/susfs.c", fix_extra_works)
 print("susfs_fixup: susfs_extra_works added", flush=True)
+
+# rev3 run43: SUSFS v2.4 4.14 patch puts rollup_mode/last_vma sus_map block
+# into smap_gather_stats (void) on kernel-tree-6; 4.14 show_smap has no
+# rollup_mode and rollup is a separate loop. Strip misplaced block, add
+# correct 4.14 checks in show_smap + show_smaps_rollup.
+def fix_task_mmu(src):
+    if 'rollup_mode' not in src and 'skip_sus_map_walk' not in src:
+        return src
+    def drop(m):
+        return '' if ('rollup_mode' in m.group(0) or 'skip_sus_map_walk' in m.group(0)) else m.group(0)
+    src = re.sub(r'#ifdef CONFIG_KSU_SUSFS_SUS_MAP\n(?:.*\n)*?#endif[^\n]*\n', drop, src)
+    src = re.sub(r'[^\n]*skip_sus_map_walk:[^\n]*\n', '', src)
+    chk = ('#ifdef CONFIG_KSU_SUSFS_SUS_MAP\n'
+           '\tif (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))) {\n'
+           '\t\tm_cache_vma(m, vma);\n\t\treturn SEQ_SKIP;\n\t}\n#endif\n')
+    if 'return SEQ_SKIP' not in src:
+        src = src.replace('\tstruct vm_area_struct *vma = v;\n', '\tstruct vm_area_struct *vma = v;\n' + chk, 1)
+    roll = ('#ifdef CONFIG_KSU_SUSFS_SUS_MAP\n'
+            '\t\tif (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))\n'
+            '\t\t\tcontinue;\n#endif\n')
+    src = src.replace('\t\tsmap_gather_stats(vma, &mss);', roll + '\t\tsmap_gather_stats(vma, &mss);', 1)
+    return src
+
+edit('fs/proc/task_mmu.c', fix_task_mmu)
