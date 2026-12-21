@@ -313,3 +313,18 @@ def fix_task_mmu(src):
     return src
 
 edit('fs/proc/task_mmu.c', fix_task_mmu)
+
+def fix_task_mmu2(src):
+    i = src.find('static int show_smap')
+    if i < 0 or 'SEQ_SKIP' in src[i:i+2500]:
+        return src
+    chk = ('#ifdef CONFIG_KSU_SUSFS_SUS_MAP\n'
+           '\tif (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))) {\n'
+           '\t\tm_cache_vma(m, vma);\n\t\treturn SEQ_SKIP;\n\t}\n#endif\n')
+    j = src.find('struct vm_area_struct *vma = v;', i)
+    if j < 0:
+        return src
+    k = src.find('\n', j) + 1
+    return src[:k] + chk + src[k:]
+
+edit('fs/proc/task_mmu.c', fix_task_mmu2)
