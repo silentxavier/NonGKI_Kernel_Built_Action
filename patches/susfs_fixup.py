@@ -206,7 +206,7 @@ def fix_v2_decls(src):
 edit("include/linux/susfs.h", fix_v2_decls)
 edit("include/linux/susfs_def.h", fix_v2_decls)
 
-V2_IMPL = """
+V2_IMPL = r"""
 /* MidoriSU xx v2 API on susfs v1.5.5 (fixup): supercall/setuid helpers */
 void susfs_show_version(void *arg)
 {
