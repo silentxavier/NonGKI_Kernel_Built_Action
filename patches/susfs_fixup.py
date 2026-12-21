@@ -87,9 +87,9 @@ def fix_def(src):
         m = re.search(r"#include[^" + NL + r"]*" + NL, src)
     pos = m.end() if m else 0
     ins = (NL + "/* MidoriSU xx / SUSFS v2 task-state types (fixup) */" + NL
-           + "typedef u64 susfs_task_state_t;" + NL
-           + "typedef u64 susfs_state_t;" + NL
-           + "typedef u64 susfs_def_state_t;" + NL)
+           + "typedef unsigned long long susfs_task_state_t;" + NL
+           + "typedef unsigned long long susfs_state_t;" + NL
+           + "typedef unsigned long long susfs_def_state_t;" + NL)
     return src[:pos] + ins + src[pos:]
 
 
