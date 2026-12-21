@@ -177,3 +177,96 @@ def fix_task_mmu(src):
 
 edit("fs/proc/task_mmu.c", fix_task_mmu)
 print("susfs_fixup: done", flush=True)
+
+
+# MidoriSU xx (susfs v2 API) calls these from supercall.c / setuid_hook.c,
+# but susfs kernel-4.14 v1.5.5 declares/defines none of them (run #38:
+# implicit-function-declaration). setuid_hook.c only includes
+# <linux/susfs_def.h>, supercall.c includes <linux/susfs.h>, so the
+# declarations must go into both headers; implementations go to fs/susfs.c.
+V2_DECLS = """
+void susfs_get_enabled_features(void *arg);
+void susfs_show_variant(void *arg);
+void susfs_show_version(void *arg);
+void susfs_set_current_proc_no_su(void);
+void susfs_set_current_proc_umounted(void);
+void susfs_set_current_proc_umounted_for_zygote_next(void);
+"""
+
+
+def fix_v2_decls(src):
+    if "susfs_show_version" in src:
+        return src
+    idx = src.rfind("#endif")
+    if idx < 0:
+        return src + V2_DECLS
+    return src[:idx] + V2_DECLS + src[idx:]
+
+
+edit("include/linux/susfs.h", fix_v2_decls)
+edit("include/linux/susfs_def.h", fix_v2_decls)
+
+V2_IMPL = """
+/* MidoriSU xx v2 API on susfs v1.5.5 (fixup): supercall/setuid helpers */
+void susfs_show_version(void *arg)
+{
+    char buf[16] = "v1.5.5";
+    if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
+        pr_err("susfs: copy_to_user failed in susfs_show_version\\n");
+}
+void susfs_show_variant(void *arg)
+{
+    char buf[16] = "NON-GKI";
+    if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
+        pr_err("susfs: copy_to_user failed in susfs_show_variant\\n");
+}
+void susfs_get_enabled_features(void *arg)
+{
+    char buf[512] = {0};
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+    strcat(buf, "CONFIG_KSU_SUSFS_SUS_PATH\\n");
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+    strcat(buf, "CONFIG_KSU_SUSFS_SUS_MOUNT\\n");
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+    strcat(buf, "CONFIG_KSU_SUSFS_SUS_KSTAT\\n");
+#endif
+#ifdef CONFIG_KSU_SUSFS_TRY_UMOUNT
+    strcat(buf, "CONFIG_KSU_SUSFS_TRY_UMOUNT\\n");
+#endif
+#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
+    strcat(buf, "CONFIG_KSU_SUSFS_SPOOF_UNAME\\n");
+#endif
+#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
+    strcat(buf, "CONFIG_KSU_SUSFS_OPEN_REDIRECT\\n");
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_SU
+    strcat(buf, "CONFIG_KSU_SUSFS_SUS_SU\\n");
+#endif
+    if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
+        pr_err("susfs: copy_to_user failed in susfs_get_enabled_features\\n");
+}
+void susfs_set_current_proc_no_su(void)
+{
+    current->susfs_task_state |= TASK_STRUCT_NON_ROOT_USER_APP_PROC;
+}
+void susfs_set_current_proc_umounted(void)
+{
+    current->susfs_task_state |= TASK_STRUCT_NON_ROOT_USER_APP_PROC;
+}
+void susfs_set_current_proc_umounted_for_zygote_next(void)
+{
+    current->susfs_task_state |= TASK_STRUCT_NON_ROOT_USER_APP_PROC;
+}
+"""
+
+
+def fix_v2_impl(src):
+    if "susfs_show_version" in src:
+        return src
+    return src + V2_IMPL
+
+
+edit("fs/susfs.c", fix_v2_impl)
+print("susfs_fixup: v2 supercall/setuid decls+impl added", flush=True)
