@@ -8,26 +8,27 @@ STATX_SUS_KSTAT_* were used without including <linux/susfs_def.h>.
 MidoriSU xx also expects the SUSFS task state in task_struct
 (susfs_task_state / susfs_def_state) and the susfs_task_state_t /
 susfs_state_t types, which the kerncomp patch does not provide.
+Build #33: SUSFS_VERSION is in susfs.h, not susfs_def.h.
 """
 import pathlib
 import re
-import sys
 
 ROOT = pathlib.Path.cwd()
+NL = chr(10)
 
 
 def edit(rel, fn):
     path = ROOT / rel
     if not path.exists():
-        print(f"susfs_fixup: SKIP missing {rel}")
+        print(f"susfs_fixup: SKIP missing {rel}", flush=True)
         return
     old = path.read_text()
     new = fn(old)
     if new != old:
         path.write_text(new)
-        print(f"susfs_fixup: patched {rel}")
+        print(f"susfs_fixup: patched {rel}", flush=True)
     else:
-        print(f"susfs_fixup: already ok {rel}")
+        print(f"susfs_fixup: already ok {rel}", flush=True)
 
 
 def add_def_include(src):
@@ -40,31 +41,17 @@ def add_def_include(src):
             last_inc = i
     if last_inc < 0:
         raise SystemExit("susfs_fixup: no #include anchor found")
-    ins = "#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#endif\n"
+    ins = "#ifdef CONFIG_KSU_SUSFS" + NL + "#include <linux/susfs_def.h>" + NL + "#endif" + NL
     lines.insert(last_inc + 1, ins)
     return "".join(lines)
 
 
-# Files the kerncomp patch touches that may use SUSFS defines/helpers
-# (STATX_SUS_*, TIF_*, AS_FLAGS_*, susfs_is_current_*) without
-# including the header that defines them.
 CANDIDATES = [
-    "block/ioprio.c",
-    "fs/namei.c",
-    "fs/namespace.c",
-    "fs/notify/fdinfo.c",
-    "fs/proc/base.c",
-    "fs/proc/cmdline.c",
-    "fs/proc/fd.c",
-    "fs/proc/task_mmu.c",
-    "fs/proc_namespace.c",
-    "fs/readdir.c",
-    "fs/stat.c",
-    "fs/statfs.c",
-    "fs/super.c",
-    "kernel/kallsyms.c",
-    "kernel/sys.c",
-    "mm/memory.c",
+    "block/ioprio.c", "fs/namei.c", "fs/namespace.c",
+    "fs/notify/fdinfo.c", "fs/proc/base.c", "fs/proc/cmdline.c",
+    "fs/proc/fd.c", "fs/proc/task_mmu.c", "fs/proc_namespace.c",
+    "fs/readdir.c", "fs/stat.c", "fs/statfs.c", "fs/super.c",
+    "kernel/kallsyms.c", "kernel/sys.c", "mm/memory.c",
     "security/selinux/avc.c",
 ]
 TOKENS = ("STATX_SUS", "TIF_NON_ROOT", "TIF_SUSFS", "AS_FLAGS_SUS",
@@ -79,14 +66,14 @@ for rel in CANDIDATES:
 def fix_sched(src):
     if "susfs_task_state" in src:
         return src
-    m = re.search(r"\n(\tunsigned int\s+ptrace;\n)", src)
+    m = re.search(NL + r"(\tunsigned int\s+ptrace;" + NL + ")", src)
     if not m:
         raise SystemExit("susfs_fixup: ptrace anchor not in sched.h")
-    ins = ("\n#ifdef CONFIG_KSU_SUSFS\n"
-           "\tu64 susfs_task_state;\n"
-           "\tu64 susfs_def_state;\n"
-           "\tu64 susfs_last_fake_mnt_id;\n"
-           "#endif\n")
+    ins = (NL + "#ifdef CONFIG_KSU_SUSFS" + NL
+           + "\tu64 susfs_task_state;" + NL
+           + "\tu64 susfs_def_state;" + NL
+           + "\tu64 susfs_last_fake_mnt_id;" + NL
+           + "#endif" + NL)
     return src[:m.end()] + ins + src[m.end():]
 
 
@@ -96,31 +83,26 @@ edit("include/linux/sched.h", fix_sched)
 def fix_def(src):
     if "susfs_task_state_t" in src:
         return src
-    m = re.search(r"(#define SUSFS_VERSION[^\n]*\n)", src)
+    # SUSFS_VERSION lives in susfs.h; anchor on the include guard,
+    # else on the first #include, else at the top of the file.
+    m = re.search(r"#ifndef[^" + NL + r"]*" + NL + r"#define[^" + NL + r"]*" + NL, src)
     if not m:
-        m = re.search(r"(#ifndef[^
-]*
-#define[^
-]*
-)", src) or re.search(r"(#include[^
-]*
-)", src)
-    ins = ("\n/* MidoriSU xx / SUSFS v2 task-state types (fixup) */\n"
-           "typedef u64 susfs_task_state_t;\n"
-           "typedef u64 susfs_state_t;\n"
-           "typedef u64 susfs_def_state_t;\n")
-    return src[:m.end()] + ins + src[m.end():]
+        m = re.search(r"#include[^" + NL + r"]*" + NL, src)
+    pos = m.end() if m else 0
+    ins = (NL + "/* MidoriSU xx / SUSFS v2 task-state types (fixup) */" + NL
+           + "typedef u64 susfs_task_state_t;" + NL
+           + "typedef u64 susfs_state_t;" + NL
+           + "typedef u64 susfs_def_state_t;" + NL)
+    return src[:pos] + ins + src[pos:]
 
 
 edit("include/linux/susfs_def.h", fix_def)
 
-# Diagnostics for the next failure, if any.
 for rel in ["include/linux/sched.h", "include/linux/susfs_def.h",
             "fs/stat.c", "fs/susfs.c"]:
     path = ROOT / rel
     if path.exists():
         for i, line in enumerate(path.read_text().splitlines(), 1):
-            if "susfs_task_state" in line or "susfs_def_state" in line \
-                    or "susfs_state_t" in line or "susfs_def.h" in line:
-                print(f"susfs_fixup: {rel}:{i}: {line.strip()}")
-print("susfs_fixup: done")
+            if "susfs_task_state" in line or "susfs_def_state" in line or "susfs_state_t" in line or "susfs_def.h" in line:
+                print(f"susfs_fixup: {rel}:{i}: {line.strip()}", flush=True)
+print("susfs_fixup: done", flush=True)
