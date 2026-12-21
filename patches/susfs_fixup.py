@@ -3,12 +3,11 @@
 MidoriSU xx. Run from the kernel tree root, after the kerncomp
 susfs_patch_to_4.14.patch and before NoMount.
 
-Build #32 failed in fs/stat.c: susfs_is_current_app_uid() and
-STATX_SUS_KSTAT_* were used without including <linux/susfs_def.h>.
-MidoriSU xx also expects the SUSFS task state in task_struct
-(susfs_task_state / susfs_def_state) and the susfs_task_state_t /
-susfs_state_t types, which the kerncomp patch does not provide.
-Build #33: SUSFS_VERSION is in susfs.h, not susfs_def.h.
+#32 fs/stat.c: susfs_is_current_app_uid/STATX_SUS_KSTAT without
+<linux/susfs_def.h>. MidoriSU xx expects susfs_task_state /
+susfs_def_state in task_struct and susfs_task_state_t/susfs_state_t.
+#33 SUSFS_VERSION is in susfs.h, not susfs_def.h.
+#35 fs/proc/task_mmu.c void smap_gather_stats got 'return 0;'.
 """
 import pathlib
 import re
@@ -83,8 +82,6 @@ edit("include/linux/sched.h", fix_sched)
 def fix_def(src):
     if "susfs_task_state_t" in src:
         return src
-    # SUSFS_VERSION lives in susfs.h; anchor on the include guard,
-    # else on the first #include, else at the top of the file.
     m = re.search(r"#ifndef[^" + NL + r"]*" + NL + r"#define[^" + NL + r"]*" + NL, src)
     if not m:
         m = re.search(r"#include[^" + NL + r"]*" + NL, src)
@@ -97,6 +94,20 @@ def fix_def(src):
 
 
 edit("include/linux/susfs_def.h", fix_def)
+
+
+def fix_task_mmu(src):
+    start = src.find("static void smap_gather_stats")
+    if start < 0:
+        return src
+    end = src.find(NL + "}" + NL, start)
+    if end < 0:
+        return src
+    body = src[start:end].replace("return 0;", "return;")
+    return src[:start] + body + src[end:]
+
+
+edit("fs/proc/task_mmu.c", fix_task_mmu)
 
 for rel in ["include/linux/sched.h", "include/linux/susfs_def.h",
             "fs/stat.c", "fs/susfs.c"]:
