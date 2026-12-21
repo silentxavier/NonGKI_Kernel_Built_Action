@@ -270,3 +270,22 @@ def fix_v2_impl(src):
 
 edit("fs/susfs.c", fix_v2_impl)
 print("susfs_fixup: v2 supercall/setuid decls+impl added", flush=True)
+
+
+# run #40: link failed only on susfs_extra_works (work_struct scheduled
+# from setuid_hook.c; v2 fs/susfs.c defines it, v1.5.5 does not).
+EXTRA_IMPL = r"""
+#include <linux/workqueue.h>
+static void susfs_extra_works_fn(struct work_struct *work) { }
+DECLARE_WORK(susfs_extra_works, susfs_extra_works_fn);
+"""
+
+
+def fix_extra_works(src):
+    if "susfs_extra_works" in src:
+        return src
+    return src + EXTRA_IMPL
+
+
+edit("fs/susfs.c", fix_extra_works)
+print("susfs_fixup: susfs_extra_works added", flush=True)
