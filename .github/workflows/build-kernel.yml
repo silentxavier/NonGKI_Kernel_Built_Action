@@ -249,6 +249,7 @@ jobs:
             find . -name '*.rej' -print -exec cat {} +
             exit 1
           fi
+        python3 $GITHUB_WORKSPACE/patches/susfs_fixup.py
         fi
         if [ "$ENABLE_NOMOUNT" = "true" ]; then curl -LSs "$NOMOUNT_SETUP_SOURCE" | bash -s "$NOMOUNT_TAG"; fi
         if [ ${{ env.KSU_REVERT }} = true ]; then
