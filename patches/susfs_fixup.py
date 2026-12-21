@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Fixups so kerncomp SUSFS v2.3.0 (4.14) builds on kernel-tree-6 +
-MidoriSU xx. Run from the kernel tree root, after the kerncomp
-susfs_patch_to_4.14.patch and before NoMount.
+"""SUSFS fixups for kernel-tree-6 + MidoriSU xx + NoMount.
+Run from kernel tree root after SUSFS patch, before NoMount.
 
-#32 fs/stat.c: susfs_is_current_app_uid/STATX_SUS_KSTAT without
-<linux/susfs_def.h>. MidoriSU xx expects susfs_task_state /
-susfs_def_state in task_struct and susfs_task_state_t/susfs_state_t.
-#33 SUSFS_VERSION is in susfs.h, not susfs_def.h.
-#35 fs/proc/task_mmu.c void smap_gather_stats got 'return 0;'.
+#37: upstream susfs4ksu kernel-4.14 (v1.5.5) vs MidoriSU xx v2 API:
+SUSFS_MAGIC, CMD_SUSFS_ADD_SUS_PATH_LOOP / HIDE_SUS_MNTS_FOR_NON_SU /
+ADD_SUS_MAP / ENABLE_AVC_LOG_SPOOFING / SET_PRIORITY_UID_FILTER and
+susfs_add_sus_path_loop / set_hide_sus_mnts_for_non_su_procs /
+add_sus_map / enable_log / parse_priority_app_strings /
+start_sdcard_monitor_fn missing; supercall passes void** arg.
+Shim defines + stubs below (stubs return -ENOSYS/0).
 """
 import pathlib
 import re
@@ -78,22 +79,89 @@ def fix_sched(src):
 
 edit("include/linux/sched.h", fix_sched)
 
+V2_DEFINES = [
+    ("SUSFS_MAGIC", "0xFAFAFAFA"),
+    ("CMD_SUSFS_ADD_SUS_PATH_LOOP", "0x55553"),
+    ("CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS", "0x55560"),
+    ("CMD_SUSFS_HIDE_SUS_MNTS_FOR_ALL_PROCS", "0x55561"),
+    ("CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING", "0x60010"),
+    ("CMD_SUSFS_ADD_SUS_MAP", "0x60020"),
+    ("CMD_SUSFS_SET_PRIORITY_UID_FILTER", "0x60030"),
+]
+
 
 def fix_def(src):
-    if "susfs_task_state_t" in src:
-        return src
-    m = re.search(r"#ifndef[^" + NL + r"]*" + NL + r"#define[^" + NL + r"]*" + NL, src)
-    if not m:
-        m = re.search(r"#include[^" + NL + r"]*" + NL, src)
-    pos = m.end() if m else 0
-    ins = (NL + "/* MidoriSU xx / SUSFS v2 task-state types (fixup) */" + NL
-           + "typedef unsigned long long susfs_task_state_t;" + NL
-           + "typedef unsigned long long susfs_state_t;" + NL
-           + "typedef unsigned long long susfs_def_state_t;" + NL)
-    return src[:pos] + ins + src[pos:]
+    out = src
+    if "susfs_task_state_t" not in out:
+        m = re.search(r"#ifndef[^" + NL + r"]*" + NL + r"#define[^" + NL + r"]*" + NL, out)
+        if not m:
+            m = re.search(r"#include[^" + NL + r"]*" + NL, out)
+        pos = m.end() if m else 0
+        ins = (NL + "typedef unsigned long long susfs_task_state_t;" + NL
+               + "typedef unsigned long long susfs_state_t;" + NL
+               + "typedef unsigned long long susfs_def_state_t;" + NL)
+        out = out[:pos] + ins + out[pos:]
+    for name, val in V2_DEFINES:
+        if name not in out:
+            out += NL + "#ifndef " + name + NL + "#define " + name + " " + val + NL + "#endif" + NL
+    return out
 
 
 edit("include/linux/susfs_def.h", fix_def)
+
+SHIM_DECLS = """
+/* MidoriSU xx v2 shim on susfs kernel-4.14 (fixup) */
+int susfs_add_sus_path_loop(void __user *arg);
+int susfs_set_hide_sus_mnts_for_non_su_procs(void __user *arg);
+int susfs_set_hide_sus_mnts_for_all_procs(void __user *arg);
+int susfs_add_sus_map(void __user *arg);
+int susfs_enable_log(void __user *arg);
+int susfs_set_avc_log_spoofing(void __user *arg);
+int susfs_set_priority_uid_filter(void __user *arg);
+void susfs_parse_priority_app_strings(void);
+void susfs_start_sdcard_monitor_fn(void);
+"""
+
+
+def fix_susfs_h(src):
+    if "susfs_add_sus_path_loop" in src:
+        return src
+    idx = src.rfind("#endif")
+    if idx < 0:
+        return src + SHIM_DECLS
+    return src[:idx] + SHIM_DECLS + src[idx:]
+
+
+edit("include/linux/susfs.h", fix_susfs_h)
+
+SHIM_IMPL = """
+/* MidoriSU xx v2 shim stubs on susfs kernel-4.14 (fixup) */
+int susfs_add_sus_path_loop(void __user *arg) { return -ENOSYS; }
+int susfs_set_hide_sus_mnts_for_non_su_procs(void __user *arg) { return -ENOSYS; }
+int susfs_set_hide_sus_mnts_for_all_procs(void __user *arg) { return -ENOSYS; }
+int susfs_add_sus_map(void __user *arg) { return -ENOSYS; }
+int susfs_enable_log(void __user *arg) { return 0; }
+int susfs_set_avc_log_spoofing(void __user *arg) { return -ENOSYS; }
+int susfs_set_priority_uid_filter(void __user *arg) { return -ENOSYS; }
+void susfs_parse_priority_app_strings(void) { }
+void susfs_start_sdcard_monitor_fn(void) { }
+"""
+
+
+def fix_susfs_c(src):
+    if "susfs_add_sus_path_loop" in src:
+        return src
+    return src + SHIM_IMPL
+
+
+edit("fs/susfs.c", fix_susfs_c)
+
+
+def fix_supercall(src):
+    return re.sub(r"(susfs_\w+)\(arg\)", r"\1((void __user *)arg)", src)
+
+
+edit("drivers/kernelsu/supercall/supercall.c", fix_supercall)
 
 
 def fix_task_mmu(src):
@@ -108,12 +176,4 @@ def fix_task_mmu(src):
 
 
 edit("fs/proc/task_mmu.c", fix_task_mmu)
-
-for rel in ["include/linux/sched.h", "include/linux/susfs_def.h",
-            "fs/stat.c", "fs/susfs.c"]:
-    path = ROOT / rel
-    if path.exists():
-        for i, line in enumerate(path.read_text().splitlines(), 1):
-            if "susfs_task_state" in line or "susfs_def_state" in line or "susfs_state_t" in line or "susfs_def.h" in line:
-                print(f"susfs_fixup: {rel}:{i}: {line.strip()}", flush=True)
 print("susfs_fixup: done", flush=True)
