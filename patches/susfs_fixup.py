@@ -98,7 +98,13 @@ def fix_def(src):
         return src
     m = re.search(r"(#define SUSFS_VERSION[^\n]*\n)", src)
     if not m:
-        raise SystemExit("susfs_fixup: SUSFS_VERSION not in susfs_def.h")
+        m = re.search(r"(#ifndef[^
+]*
+#define[^
+]*
+)", src) or re.search(r"(#include[^
+]*
+)", src)
     ins = ("\n/* MidoriSU xx / SUSFS v2 task-state types (fixup) */\n"
            "typedef u64 susfs_task_state_t;\n"
            "typedef u64 susfs_state_t;\n"
