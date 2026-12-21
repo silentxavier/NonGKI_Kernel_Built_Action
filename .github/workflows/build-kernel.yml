@@ -247,7 +247,7 @@ jobs:
 
 
     - name: Setup SUSFS
-        if: env.ENABLE_SUSFS == 'true'
+  if: env.ENABLE_SUSFS == 'true'
         run: |
           cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
           git clone --depth=1 -b "$SUSFS_BRANCH" "$SUSFS_SOURCE" /tmp/susfs4ksu
