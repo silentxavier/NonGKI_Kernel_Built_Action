@@ -287,7 +287,7 @@ jobs:
         if [ "$ENABLE_SUSFS" = "true" ]; then echo "CONFIG_KSU_SUSFS=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; else echo "# CONFIG_KSU_SUSFS is not set" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
           if [ "$ENABLE_NOMOUNT" = "true" ]; then echo "CONFIG_NOMOUNT=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
         echo "CONFIG_SDCARD_FS=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
-          if [ -n "$LOCALVERSION" ]; then sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"$LOCALVERSION\"/" arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; sed -i 's/^CONFIG_LOCALVERSION_AUTO=y/# CONFIG_LOCALVERSION_AUTO is not set/' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; grep -q '^CONFIG_LOCALVERSION=' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig || echo "CONFIG_LOCALVERSION=\"$LOCALVERSION\"" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
+          if [ -n "$LOCALVERSION" ]; then sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"$LOCALVERSION\"/" arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; sed -i -e 's/^CONFIG_LOCALVERSION_AUTO=.*/CONFIG_LOCALVERSION_AUTO=y/' -e 's/^# CONFIG_LOCALVERSION_AUTO is not set/CONFIG_LOCALVERSION_AUTO=y/' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; grep -q '^CONFIG_LOCALVERSION_AUTO=y' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig || echo "CONFIG_LOCALVERSION_AUTO=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; grep -q '^CONFIG_LOCALVERSION=' arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig || echo "CONFIG_LOCALVERSION=\"$LOCALVERSION\"" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig; fi
         echo "CONFIG_MICROTRUST_TEE_SUPPORT=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
         echo "CONFIG_MICROTRUST_TZ_DRIVER=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
         echo "CONFIG_MICROTRUST_VFS_DRIVER=y" >> arch/${{ env.KERNEL_ARCH }}/configs/${DEVICE}_defconfig
@@ -376,7 +376,7 @@ jobs:
           export KSU_EXPECTED_SIZE=${{ env.KSU_EXPECTED_SIZE }}
           export KSU_EXPECTED_HASH=${{ env.KSU_EXPECTED_HASH }}
         fi
-        make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS=-no-integrated-as ${DEVICE}_defconfig
+        unset LOCALVERSION; make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} KAFLAGS=-no-integrated-as KCFLAGS=-no-integrated-as ${DEVICE}_defconfig
         if [ ${{ env.ENABLE_CCACHE }} = true ]; then
             if [ ${{ env.USE_GCC }} = true ]; then
                 make -j$(nproc --all) CC="ccache gcc" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
