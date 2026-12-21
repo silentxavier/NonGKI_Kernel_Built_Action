@@ -243,7 +243,7 @@ jobs:
         echo "UPLOADNAME=-KernelSU-${{ matrix.target }}$KSU_VERSION" >> $GITHUB_ENV
         if [ "$ENABLE_SUSFS" = "true" ]; then
           git clone --depth=1 -b "$SUSFS_BRANCH" "$SUSFS_SOURCE" /tmp/susfs4ksu
-          patch -p1 -F3 < "/tmp/susfs4ksu/$SUSFS_PATCH" || true
+          if [ -d /tmp/susfs4ksu/kernel_patches/fs ]; then cp -r /tmp/susfs4ksu/kernel_patches/fs/* fs/; cp -r /tmp/susfs4ksu/kernel_patches/include/linux/* include/linux/; fi; patch -p1 -F3 < "/tmp/susfs4ksu/$SUSFS_PATCH" || true
           if find . -name '*.rej' | grep -q .; then
             echo "SUSFS patch rejects:"
             find . -name '*.rej' -print -exec cat {} +
