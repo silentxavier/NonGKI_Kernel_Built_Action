@@ -111,13 +111,13 @@ edit("include/linux/susfs_def.h", fix_def)
 
 SHIM_DECLS = """
 /* MidoriSU xx v2 shim on susfs kernel-4.14 (fixup) */
-int susfs_add_sus_path_loop(void __user *arg);
-int susfs_set_hide_sus_mnts_for_non_su_procs(void __user *arg);
+void susfs_add_sus_path_loop(void __user **user_info);
+void susfs_set_hide_sus_mnts_for_non_su_procs(void __user **user_info);
 int susfs_set_hide_sus_mnts_for_all_procs(void __user *arg);
-int susfs_add_sus_map(void __user *arg);
-int susfs_enable_log(void __user *arg);
-int susfs_set_avc_log_spoofing(void __user *arg);
-int susfs_set_priority_uid_filter(void __user *arg);
+void susfs_add_sus_map(void __user **user_info);
+void susfs_enable_log(void __user **user_info);
+void susfs_set_avc_log_spoofing(void __user **user_info);
+void susfs_set_priority_uid_filter(void __user **user_info);
 void susfs_parse_priority_app_strings(void);
 void susfs_start_sdcard_monitor_fn(void);
 """
@@ -136,13 +136,13 @@ edit("include/linux/susfs.h", fix_susfs_h)
 
 SHIM_IMPL = """
 /* MidoriSU xx v2 shim stubs on susfs kernel-4.14 (fixup) */
-int susfs_add_sus_path_loop(void __user *arg) { return -ENOSYS; }
-int susfs_set_hide_sus_mnts_for_non_su_procs(void __user *arg) { return -ENOSYS; }
-int susfs_set_hide_sus_mnts_for_all_procs(void __user *arg) { return -ENOSYS; }
-int susfs_add_sus_map(void __user *arg) { return -ENOSYS; }
-int susfs_enable_log(void __user *arg) { return 0; }
-int susfs_set_avc_log_spoofing(void __user *arg) { return -ENOSYS; }
-int susfs_set_priority_uid_filter(void __user *arg) { return -ENOSYS; }
+void susfs_add_sus_path_loop(void __user **user_info) { return; }
+void susfs_set_hide_sus_mnts_for_non_su_procs(void __user **user_info) { return; }
+int susfs_set_hide_sus_mnts_for_all_procs(void __user *arg) { return; }
+void susfs_add_sus_map(void __user **user_info) { return; }
+void susfs_enable_log(void __user **user_info) { return 0; }
+void susfs_set_avc_log_spoofing(void __user **user_info) { return; }
+void susfs_set_priority_uid_filter(void __user **user_info) { return; }
 void susfs_parse_priority_app_strings(void) { }
 void susfs_start_sdcard_monitor_fn(void) { }
 """
@@ -185,9 +185,9 @@ print("susfs_fixup: done", flush=True)
 # <linux/susfs_def.h>, supercall.c includes <linux/susfs.h>, so the
 # declarations must go into both headers; implementations go to fs/susfs.c.
 V2_DECLS = """
-void susfs_get_enabled_features(void *arg);
-void susfs_show_variant(void *arg);
-void susfs_show_version(void *arg);
+void susfs_get_enabled_features(void __user **user_info);
+void susfs_show_variant(void __user **user_info);
+void susfs_show_version(void __user **user_info);
 void susfs_set_current_proc_no_su(void);
 void susfs_set_current_proc_umounted(void);
 void susfs_set_current_proc_umounted_for_zygote_next(void);
@@ -208,19 +208,19 @@ edit("include/linux/susfs_def.h", fix_v2_decls)
 
 V2_IMPL = r"""
 /* MidoriSU xx v2 API on susfs v1.5.5 (fixup): supercall/setuid helpers */
-void susfs_show_version(void *arg)
+void susfs_show_version(void __user **user_info)
 {
     char buf[16] = "v1.5.5";
     if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
         pr_err("susfs: copy_to_user failed in susfs_show_version\\n");
 }
-void susfs_show_variant(void *arg)
+void susfs_show_variant(void __user **user_info)
 {
     char buf[16] = "NON-GKI";
     if (copy_to_user((void __user *)arg, buf, sizeof(buf)))
         pr_err("susfs: copy_to_user failed in susfs_show_variant\\n");
 }
-void susfs_get_enabled_features(void *arg)
+void susfs_get_enabled_features(void __user **user_info)
 {
     char buf[512] = {0};
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
