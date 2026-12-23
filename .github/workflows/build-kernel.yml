@@ -10,23 +10,8 @@ on:
         - 'lancelot'
         - 'merlin'
         - 'selene'
-      build_ksun:
-        description: 'Build KernelSU-Next A13+'
-        required: true
-        default: true
-        type: boolean
-      build_ksun_old:
-        description: 'Build KernelSU-Next A11+'
-        required: true
-        default: true
-        type: boolean
       build_xxksu:
         description: 'Build xxksu A13+'
-        required: true
-        default: true
-        type: boolean
-      build_xxksu_old:
-        description: 'Build xxksu A11+'
         required: true
         default: true
         type: boolean
@@ -42,10 +27,7 @@ jobs:
         name: Generate build matrix
         run: |
           targets=()
-          if [[ "${{ github.event.inputs.build_ksun }}" == "true" ]]; then targets+=("ksun"); fi
-          if [[ "${{ github.event.inputs.build_ksun_old }}" == "true" ]]; then targets+=("ksun-old"); fi
           if [[ "${{ github.event.inputs.build_xxksu }}" == "true" ]]; then targets+=("xxksu"); fi
-          if [[ "${{ github.event.inputs.build_xxksu_old }}" == "true" ]]; then targets+=("xxksu-old"); fi
           json=$(printf '%s\n' "${targets[@]}" | jq -R . | jq -s '{target: .}')
           echo "matrix<<EOF" >> $GITHUB_OUTPUT
           echo "$json" >> $GITHUB_OUTPUT
