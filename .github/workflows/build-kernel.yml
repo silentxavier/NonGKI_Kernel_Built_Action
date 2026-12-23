@@ -232,6 +232,17 @@ jobs:
             exit 1
           fi
         set -x; python3 -u $GITHUB_WORKSPACE/patches/susfs_fixup.py; set +x
+          # BakaSU SUSFS inline mode requires ksu_handle_* hooks in the kernel tree
+          # (kernel/tools/inline_hook_check.mk); the SUSFS kernel patch alone does
+          # not add them. Run the companion script from the same SUSFS source; it
+          # skips files already containing ksu_handle, so it is idempotent.
+          bash /tmp/susfs4ksu/Patches/susfs_inline_hook_patches.sh
+          for spec in "ksu_handle_setresuid kernel/sys.c" "ksu_handle_execveat fs/exec.c" "ksu_handle_faccessat fs/open.c" "ksu_handle_sys_read fs/read_write.c" "ksu_handle_stat fs/stat.c" "ksu_handle_vfs_fstat fs/stat.c" "ksu_handle_sys_reboot kernel/reboot.c" "ksu_handle_input_handle_event drivers/input/input.c"; do
+            set -- $spec
+            if ! grep -q "$1" "$2"; then echo "::error::Missing BakaSU inline hook $1 in $2"; exit 1; fi
+            echo "inline hook OK: $1 in $2"
+          done
+          if grep -q "CONFIG_KSU_MANUAL_HOOK" kernel/sys.c fs/exec.c fs/open.c fs/read_write.c fs/stat.c kernel/reboot.c drivers/input/input.c; then echo "::error::CONFIG_KSU_MANUAL_HOOK guard is incompatible with SUSFS inline mode"; exit 1; fi
         fi
         if [ "$ENABLE_NOMOUNT" = "true" ]; then curl -LSs "$NOMOUNT_SETUP_SOURCE" | bash -s "$NOMOUNT_TAG"; fi
         if [ ${{ env.KSU_REVERT }} = true ]; then
