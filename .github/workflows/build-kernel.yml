@@ -342,9 +342,7 @@ jobs:
         fi
 
     - name: Apply LZ4 BBR network package
-      run: cd kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/lz4_bbr_network.sh
-    - name: Apply Binder freeze backport
-        run: cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/binder_freeze.sh "${DEVICE}"
+      run: cd kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/lz4_bbr_network.sh && bash $GITHUB_WORKSPACE/patches/binder_freeze.sh
     - name: Setup ccache
       if: env.ENABLE_CCACHE == 'true'
       uses: hendrikmuhs/ccache-action@v1.2
