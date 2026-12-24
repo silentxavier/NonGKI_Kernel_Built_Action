@@ -343,7 +343,7 @@ jobs:
 
     - name: Apply LZ4 BBR network package
         run: cd kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/lz4_bbr_network.sh "${DEVICE}"
-      - name: Setup ccache
+  - name: Setup ccache
       if: env.ENABLE_CCACHE == 'true'
       uses: hendrikmuhs/ccache-action@v1.2
       with:
