@@ -4,31 +4,46 @@ on:
   push:
     branches: [bakasu-aosp-lz4-bbr]
     paths: ['.github/workflows/audit-lz4-hmp-bbr.yml']
+permissions:
+  contents: write
 jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Audit v4 summary
+      - uses: actions/checkout@v4
+        with:
+          ref: bakasu-aosp-lz4-bbr
+      - name: Fix build workflow step indentation
         run: |
-          set +e
-          git clone -q --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git k
-          git clone -q --depth=1 https://github.com/KJ-Network/K-Nel-M1721.git kj
-          exec > >(tee -a "$GITHUB_STEP_SUMMARY")
-          echo '```'
-          echo "KJ HEAD $(cd kj && git rev-parse HEAD)"
-          echo "OUR HEAD $(cd k && git rev-parse HEAD)"
-          echo '== files ours =='; ls k/lib/lz4 k/net/sched/sch_fq* k/net/ipv4/tcp_bbr.c k/net/ipv4/tcp_hybla.c k/net/ipv4/tcp_westwood.c 2>&1
-          echo '== files KJ lz4 =='; ls kj/lib/lz4 kj/arch/arm64/lib 2>&1 | head -n 80
-          echo '== KJ accel refs =='; grep -RInE 'lz4accel|lz4armv8|LZ4_decompress_safe_asm' kj/lib kj/crypto kj/include kj/arch/arm64 2>/dev/null | head -n 60
-          echo '== our accel refs =='; grep -RInE 'lz4accel|lz4armv8|LZ4_decompress_safe_asm' k/lib k/crypto k/include k/arch/arm64 2>/dev/null | head -n 60
-          echo '== lz4 version ours =='; grep -RInE 'LZ4_VERSION|1\.10|1\.9|1\.8' k/lib/lz4 k/include/linux/lz4.h | head -n 40
-          echo '== lz4 version KJ =='; grep -RInE 'LZ4_VERSION|1\.10|1\.9|1\.8' kj/lib/lz4 kj/include/linux/lz4.h | head -n 40
-          echo '== diff stat lz4 =='; diff -qr k/lib/lz4 kj/lib/lz4; diff -q k/include/linux/lz4.h kj/include/linux/lz4.h; diff -q k/crypto/lz4.c kj/crypto/lz4.c; diff -q k/lib/Kconfig kj/lib/Kconfig; diff -q k/lib/Makefile kj/lib/Makefile
-          echo '== defconfig relevant =='; grep -nE 'CONFIG_(ZRAM|CRYPTO_LZ4|LZ4|TCP_CONG|DEFAULT_TCP|NET_SCH|DEFAULT_NET_SCH|SCHED_HMP|SCHED_EAS|ENERGY_MODEL|CPU_FREQ_GOV|MTK_SCHED|HMP|EAS)' k/arch/arm64/configs/merlin_defconfig
-          echo '== Kconfig net sched defaults =='; grep -n -A3 -E 'config (NET_SCH_FQ|NET_SCH_FQ_CODEL|DEFAULT_FQ|DEFAULT_FQ_CODEL|TCP_CONG_BBR|TCP_CONG_HYBLA|TCP_CONG_WESTWOOD|DEFAULT_WESTWOOD|DEFAULT_BBR)' k/net/sched/Kconfig k/net/ipv4/Kconfig
-          echo '== Makefile net =='; grep -nE 'sch_fq|tcp_bbr|tcp_hybla|tcp_westwood' k/net/sched/Makefile k/net/ipv4/Makefile
-          echo '== HMP EAS refs =='; grep -RInE 'SCHED_HMP|hmp_' k/kernel/sched k/arch/arm64/configs/merlin_defconfig 2>/dev/null | head -n 60
-          grep -RInE 'CONFIG_SCHED_EAS|energy' k/arch/arm64/configs/merlin_defconfig k/kernel/sched/*.c 2>/dev/null | head -n 40
-          echo '== zram comp =='; grep -RInE 'lz4|default.*comp|zcomp' k/drivers/block/zram/*.c k/drivers/block/zram/Kconfig | head -n 60
-          echo '== tcp sysctl defaults in code =='; grep -RInE 'tcp_slow_start_after_idle|tcp_mtu_probing' k/net/ipv4/*.c k/include/net/tcp.h | head -n 40
-          echo '```'
+          python3 - <<'PY'
+          import re
+          p='.github/workflows/build-kernel.yml'
+          lines=open(p).read().splitlines()
+          for i,l in enumerate(lines):
+              if 'Apply LZ4 BBR' in l or 'lz4_bbr_network' in l or 'Setup ccache' in l:
+                  print(i+1, repr(l))
+          # derive step indent from an existing step
+          ref=[l for l in lines if l.strip().startswith('- name: Build kernel')][0]
+          dash=ref[:len(ref)-len(ref.lstrip())]
+          print('dash indent', len(dash))
+          out=[]
+          for l in lines:
+              if 'Apply LZ4 BBR' in l:
+                  out.append(dash+'- name: Apply LZ4 BBR network package')
+              elif 'lz4_bbr_network' in l:
+                  out.append(dash+'  run: |')
+                  out.append(dash+'    cd kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/lz4_bbr_network.sh $DEVICE')
+              elif 'Setup ccache' in l:
+                  out.append(dash+'- name: Setup ccache')
+              else:
+                  out.append(l)
+          open(p,'w').write('\n'.join(out)+'\n')
+          PY
+          ruby -ryaml -e "YAML.load_file('.github/workflows/build-kernel.yml'); puts 'YAML OK'"
+          sed -n '340,355p' .github/workflows/build-kernel.yml | cat -A
+          git config user.name silentxavier
+          git config user.email silentxavier@users.noreply.github.com
+          git add .github/workflows/build-kernel.yml
+          git diff --cached
+          git commit -m 'ci: fix package step YAML' || echo 'nothing to commit'
+          git push origin bakasu-aosp-lz4-bbr
