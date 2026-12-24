@@ -8,17 +8,12 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Audit kernel tree v2
+      - name: Audit v3 LZ4 integration
         run: |
           set +e
-          git clone --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git k
-          cd k
-          echo '=== HMP Kconfig block ==='; sed -n '60,140p' drivers/misc/mediatek/sched/Kconfig
-          echo '=== sched Makefile hmp/eas ==='; grep -nE 'hmp|eas|energy' kernel/sched/Makefile
-          echo '=== CONFIG_HMP exact (not SCHED) ==='; grep -RInE 'CONFIG_HMP([^_A-Z]|$)' --exclude-dir=.git . | head -n 40; grep -RIn 'config HMP' --exclude-dir=.git . | head
-          echo '=== fair.c around 11958 ==='; sed -n '11940,11990p' kernel/sched/fair.c
-          echo '=== TCP default choice ==='; grep -nE 'config DEFAULT_(BBR|CUBIC|TCP_CONG)|default "' net/ipv4/Kconfig | head -n 30; grep -nE 'NET_SCHED|NET_CLS|TCP_CONG|DEFAULT_TCP' arch/arm64/configs/merlin_defconfig
-          echo '=== crypto lz4 api ==='; grep -nE 'LZ4_|lz4' crypto/lz4.c | head -n 40; cat lib/lz4/Makefile; grep -rn 'LZ4_decompress_safe\|LZ4_compress' --include='*.c' lib crypto drivers/block/zram fs | head -n 40
-          cd ..
-          echo '=== candidate LZ4 1.10 KJ ==='; git clone -q https://github.com/KJ-Network/K-Nel-M1721.git kj && cd kj && git checkout -q a049f5b4bd86e2779be6dc6fdd7bc43489feb149 && ls -la lib/lz4; grep -RInE 'LZ4_VERSION|1\.10' lib/lz4 include/linux/lz4.h | head -n 30; cat lib/lz4/Makefile; grep -nE 'LZ4_compress_default|LZ4_decompress_safe|LZ4_MEM_USAGE|LZ4_MAX_INPUT|WORKSPACE|MAX_OUTPUT' include/linux/lz4.h; cd ..
-          echo '=== candidate lz4armv8 lists ==='; for u in 'https://api.github.com/repos/LineageOS/android_kernel_xiaomi_sm8250/contents/lib/lz4?ref=lineage-21' 'https://api.github.com/repos/aosp-mirror/kernel_common/contents/lib/lz4?ref=android12-5.10' 'https://api.github.com/repos/LineageOS/android_kernel_google_msm-4.14/contents/lib/lz4?ref=lineage-20'; do echo "-- $u"; curl -s "$u" | grep '"name"' | head -n 30; done
+          git clone -q --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git k
+          git clone -q --depth=1 https://github.com/KJ-Network/K-Nel-M1721.git kj
+          echo "KJ HEAD $(cd kj && git rev-parse HEAD)"
+          for f in lib/Kconfig crypto/Kconfig crypto/lz4.c include/linux/lz4.h lib/Makefile drivers/block/zram/Kconfig; do echo "=== diff $f ==="; diff -u k/$f kj/$f | head -n 120; done
+          echo '=== KJ lz4 accel refs ==='; grep -RInE 'lz4accel|lz4armv8|LZ4_decompress_safe_asm|decompress_safe' kj/lib/lz4 kj/crypto kj/include/linux/lz4.h | head -n 60
+          echo '=== our Kconfig LZ4 blocks ==='; grep -n -B2 -A8 'LZ4' k/lib/Kconfig k/crypto/Kconfig | head -n 100
