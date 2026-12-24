@@ -1,0 +1,22 @@
+name: Audit LZ4 HMP BBR
+on:
+  workflow_dispatch:
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Audit kernel tree
+        run: |
+          set +e
+          git clone --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git k
+          cd k
+          echo "HEAD $(git rev-parse HEAD)"
+          echo '=== lib/lz4 ==='; ls -la lib/lz4; grep -RInE 'LZ4_VERSION|1\.[0-9]+\.[0-9]+|version' lib/lz4 include/linux/lz4.h | head -n 80
+          echo '=== arm64 lz4 ==='; ls arch/arm64/lib | grep -i lz4; grep -RIn 'lz4' arch/arm64/lib/Makefile arch/arm64/Kconfig* 2>/dev/null | head -n 50
+          echo '=== lz4 Kconfig/Makefile ==='; grep -RInE 'LZ4' lib/Kconfig lib/Makefile crypto/Kconfig drivers/block/zram/Kconfig 2>/dev/null | head -n 80; ls crypto/lz4* drivers/block/zram/*lz4* 2>/dev/null
+          echo '=== merlin_defconfig relevant ==='; grep -nE 'BBR|NET_SCH_FQ|SCHED_HMP|CONFIG_HMP|ENERGY_AWARE|TCP_CONG|DEFAULT_TCP|ZRAM|LZ4|SCHED_EAS|MTK_SCHED' arch/arm64/configs/merlin_defconfig
+          echo '=== BBR code ==='; ls -l net/ipv4/tcp_bbr.c; grep -n -A6 'config TCP_CONG_BBR' net/ipv4/Kconfig; grep -n BBR net/ipv4/Makefile
+          echo '=== FQ code ==='; ls -l net/sched/sch_fq.c; grep -n -A6 'config NET_SCH_FQ' net/sched/Kconfig; grep -n 'sch_fq\|NET_SCH_FQ' net/sched/Makefile
+          echo '=== HMP/EAS ==='; grep -RIl 'SCHED_HMP' --exclude-dir=.git . | head -n 60; echo "SCHED_HMP count $(grep -R 'SCHED_HMP' --exclude-dir=.git . | wc -l)"; grep -RIn 'config SCHED_HMP' --exclude-dir=.git . | head; grep -RInE 'config (SCHED_EAS|DEFAULT_USE_ENERGY_AWARE|ENERGY_MODEL)' kernel/sched/Kconfig* arch/arm64/Kconfig* drivers/misc/mediatek/*/Kconfig* 2>/dev/null | head -n 40; ls kernel/sched/ | grep -iE 'hmp|eas|energy'
+          echo '=== CONFIG_HMP refs sample ==='; grep -RIn 'CONFIG_HMP' --exclude-dir=.git kernel drivers/misc/mediatek arch/arm64 2>/dev/null | head -n 60
+
