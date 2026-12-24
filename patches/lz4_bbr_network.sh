@@ -11,10 +11,10 @@ test -f "$DEFCONFIG"
 for f in net/ipv4/tcp_bbr.c net/ipv4/tcp_hybla.c net/ipv4/tcp_westwood.c net/sched/sch_fq.c net/sched/sch_fq_codel.c; do test -f "$f" || { echo "MISSING $f"; exit 1; }; done
 echo 'network sources present: bbr hybla westwood fq fq_codel'
 rm -rf /tmp/kj-lz4
-git clone -q --depth=1 --filter=blob:none --sparse https://github.com/KJ-Network/K-Nel-M1721.git /tmp/kj-lz4
+set -x; git clone --depth=1 -b lineage-18.1 --filter=blob:none --sparse https://github.com/KopsourcesORG/KosminorKernel-M1721.git /tmp/kj-lz4
 (cd /tmp/kj-lz4 && git sparse-checkout set lib/lz4 include/linux crypto)
-test -f /tmp/kj-lz4/lib/lz4/lz4armv8.S
-test -f /tmp/kj-lz4/lib/lz4/lz4accel.c
+ls -R /tmp/kj-lz4/lib/lz4; test -f /tmp/kj-lz4/lib/lz4/lz4armv8/lz4armv8.S
+test -f /tmp/kj-lz4/lib/lz4/lz4armv8/lz4accel.c
 grep -RInE 'LZ4_VERSION|1\.10' /tmp/kj-lz4/lib/lz4/lz4.h | head -n 20 || true
 rm -rf lib/lz4
 cp -r /tmp/kj-lz4/lib/lz4 lib/lz4
