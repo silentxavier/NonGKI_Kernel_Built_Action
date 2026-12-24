@@ -8,17 +8,17 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Audit kernel tree
+      - name: Audit kernel tree v2
         run: |
           set +e
           git clone --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git k
           cd k
-          echo "HEAD $(git rev-parse HEAD)"
-          echo '=== lib/lz4 ==='; ls -la lib/lz4; grep -RInE 'LZ4_VERSION|1\.[0-9]+\.[0-9]+|version' lib/lz4 include/linux/lz4.h | head -n 80
-          echo '=== arm64 lz4 ==='; ls arch/arm64/lib | grep -i lz4; grep -RIn 'lz4' arch/arm64/lib/Makefile arch/arm64/Kconfig* 2>/dev/null | head -n 50
-          echo '=== lz4 Kconfig ==='; grep -RInE 'LZ4' lib/Kconfig lib/Makefile crypto/Kconfig drivers/block/zram/Kconfig 2>/dev/null | head -n 80; ls crypto/lz4* drivers/block/zram/*lz4* 2>/dev/null
-          echo '=== merlin_defconfig relevant ==='; grep -nE 'BBR|NET_SCH_FQ|SCHED_HMP|CONFIG_HMP|ENERGY_AWARE|TCP_CONG|DEFAULT_TCP|ZRAM|LZ4|SCHED_EAS|MTK_SCHED' arch/arm64/configs/merlin_defconfig
-          echo '=== BBR code ==='; ls -l net/ipv4/tcp_bbr.c; grep -n -A6 'config TCP_CONG_BBR' net/ipv4/Kconfig; grep -n BBR net/ipv4/Makefile
-          echo '=== FQ code ==='; ls -l net/sched/sch_fq.c; grep -n -A6 'config NET_SCH_FQ' net/sched/Kconfig; grep -n 'sch_fq\|NET_SCH_FQ' net/sched/Makefile
-          echo '=== HMP/EAS ==='; grep -RIl 'SCHED_HMP' --exclude-dir=.git . | head -n 60; echo "SCHED_HMP count $(grep -R 'SCHED_HMP' --exclude-dir=.git . | wc -l)"; grep -RIn 'config SCHED_HMP' --exclude-dir=.git . | head; grep -RInE 'config (SCHED_EAS|DEFAULT_USE_ENERGY_AWARE|ENERGY_MODEL)' kernel/sched/Kconfig* arch/arm64/Kconfig* 2>/dev/null | head -n 40; ls kernel/sched/ | grep -iE 'hmp|eas|energy'
-          echo '=== CONFIG_HMP sample ==='; grep -RIn 'CONFIG_HMP' --exclude-dir=.git kernel drivers/misc/mediatek arch/arm64 2>/dev/null | head -n 60
+          echo '=== HMP Kconfig block ==='; sed -n '60,140p' drivers/misc/mediatek/sched/Kconfig
+          echo '=== sched Makefile hmp/eas ==='; grep -nE 'hmp|eas|energy' kernel/sched/Makefile
+          echo '=== CONFIG_HMP exact (not SCHED) ==='; grep -RInE 'CONFIG_HMP([^_A-Z]|$)' --exclude-dir=.git . | head -n 40; grep -RIn 'config HMP' --exclude-dir=.git . | head
+          echo '=== fair.c around 11958 ==='; sed -n '11940,11990p' kernel/sched/fair.c
+          echo '=== TCP default choice ==='; grep -nE 'config DEFAULT_(BBR|CUBIC|TCP_CONG)|default "' net/ipv4/Kconfig | head -n 30; grep -nE 'NET_SCHED|NET_CLS|TCP_CONG|DEFAULT_TCP' arch/arm64/configs/merlin_defconfig
+          echo '=== crypto lz4 api ==='; grep -nE 'LZ4_|lz4' crypto/lz4.c | head -n 40; cat lib/lz4/Makefile; grep -rn 'LZ4_decompress_safe\|LZ4_compress' --include='*.c' lib crypto drivers/block/zram fs | head -n 40
+          cd ..
+          echo '=== candidate LZ4 1.10 KJ ==='; git clone -q https://github.com/KJ-Network/K-Nel-M1721.git kj && cd kj && git checkout -q a049f5b4bd86e2779be6dc6fdd7bc43489feb149 && ls -la lib/lz4; grep -RInE 'LZ4_VERSION|1\.10' lib/lz4 include/linux/lz4.h | head -n 30; cat lib/lz4/Makefile; grep -nE 'LZ4_compress_default|LZ4_decompress_safe|LZ4_MEM_USAGE|LZ4_MAX_INPUT|WORKSPACE|MAX_OUTPUT' include/linux/lz4.h; cd ..
+          echo '=== candidate lz4armv8 lists ==='; for u in 'https://api.github.com/repos/LineageOS/android_kernel_xiaomi_sm8250/contents/lib/lz4?ref=lineage-21' 'https://api.github.com/repos/aosp-mirror/kernel_common/contents/lib/lz4?ref=android12-5.10' 'https://api.github.com/repos/LineageOS/android_kernel_google_msm-4.14/contents/lib/lz4?ref=lineage-20'; do echo "-- $u"; curl -s "$u" | grep '"name"' | head -n 30; done
