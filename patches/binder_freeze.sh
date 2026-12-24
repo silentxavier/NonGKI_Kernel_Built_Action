@@ -31,8 +31,8 @@ def patch_h(s):
       '\t__u32 pid;\n\t__u32 sync_recv;\n\t__u32 async_recv;\n};\n\n')
     s = sub1(s, r'(?m)^#define BINDER_WRITE_READ', structs + '#define BINDER_WRITE_READ', 'WRITE_READ')
     s = sub1(s, r'(?m)^(.*BINDER_SET_CONTEXT_MGR_EXT.*\n)',
-      r'\1#define BINDER_FREEZE\t\t_IOW(BINDER, 14, struct binder_freeze_info)\n'
-      '#define BINDER_GET_FROZEN_INFO\t_IOWR(BINDER, 15, struct binder_frozen_status_info)\n',
+      r"\1#define BINDER_FREEZE\t\t_IOW('b', 14, struct binder_freeze_info)\n"
+      "#define BINDER_GET_FROZEN_INFO\t_IOWR('b', 15, struct binder_frozen_status_info)\n",
       'SET_CONTEXT_MGR_EXT')
     s = sub1(s, r'(?m)^(.*BR_DEAD_REPLY.*\n)',
       r"\1\tBR_TRANSACTION_PENDING_FROZEN = _IO('r', 19),\n", 'BR_DEAD_REPLY')
