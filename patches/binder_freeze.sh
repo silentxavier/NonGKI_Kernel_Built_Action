@@ -113,10 +113,10 @@ def patch_c(s):
     assert 'is_frozen' not in s, 'freeze already present'
     s = sub1(s, r'(?m)^(\tbool is_dead;\n)',
       r'\1\tbool is_frozen;\n\tbool sync_recv;\n\tbool async_recv;\n', 'is_dead')
-    n = s.count('target_proc = target_node->proc;')
+    n = s.count('t->to_proc = target_proc;')
     assert n == 1, 'target_proc anchor count=%d' % n
-    s = s.replace('target_proc = target_node->proc;',
-      'target_proc = target_node->proc;\n'
+    s = s.replace('t->to_proc = target_proc;',
+      't->to_proc = target_proc;\n'
       '\tif (target_proc && target_proc->is_frozen && !reply) {\n'
       '\t\tif (tr->flags & TF_ONE_WAY)\n'
       '\t\t\ttarget_proc->async_recv = true;\n'
