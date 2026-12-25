@@ -16,7 +16,6 @@ grep -q '"darknesssched"' kernel/sched/cpufreq_darknesssched.c
 ! grep -q 'display_state' kernel/sched/cpufreq_darknesssched.c
 python3 - <<'PY'
 import re, sys
-# --- adapt both governors to this tree's API ---
 for path, prefix in (('kernel/sched/cpufreq_schedhorizon.c', 'sugov'),
                      ('kernel/sched/cpufreq_darknesssched.c', 'dkgov')):
     s = open(path).read()
@@ -28,10 +27,11 @@ for path, prefix in (('kernel/sched/cpufreq_schedhorizon.c', 'sugov'),
     if 'sched/types.h' not in s:
         s = s.replace('#include <linux/kthread.h>',
                       '#include <linux/kthread.h>\n#include <uapi/linux/sched/types.h>', 1)
-    # policy->{up,down}_transition_delay_us do not exist here
-    s = re.sub(r'\n[ \t]*if \(!policy->up_transition_delay_us\) \{[^}]*\}', '', s)
-    s = re.sub(r'^.*transition_delay_us.*\n', '', s, flags=re.M)
-    # .governor callback dispatch -> init/exit/start/stop/limits
+    # policy->{up,down}_transition_delay_us do not exist here: drop the
+    # whole if-branch, keep the else-branch (defaults) as a plain block
+    s = re.sub(r'if \(policy->up_transition_delay_us[^\{]*\{[^}]*\} else \{', '{', s)
+    if 'transition_delay_us' in s:
+        sys.exit('transition_delay_us remains in ' + path)
     s = re.sub(r'static int cpufreq_\w+_cb\(struct cpufreq_policy \*policy,\s*unsigned int event\)\s*\{.*?\n\}\n', '', s, flags=re.S)
     repl = ('.init = %s_init,\n\t.exit = %s_exit,\n\t.start = %s_start,'
             '\n\t.stop = %s_stop,\n\t.limits = %s_limits,') % ((prefix,) * 5)
@@ -40,7 +40,6 @@ for path, prefix in (('kernel/sched/cpufreq_schedhorizon.c', 'sugov'),
         sys.exit('governor registration adaptation failed: ' + path)
     open(path, 'w').write(s2)
     print('adapted', path)
-# --- drivers/cpufreq/Kconfig: selectable-only GOV entries ---
 p = 'drivers/cpufreq/Kconfig'
 s = open(p).read()
 if 'config CPU_FREQ_GOV_SCHEDHORIZON' not in s:
@@ -68,7 +67,6 @@ config CPU_FREQ_GOV_DARKNESSSCHED
     else:
         sys.exit('Kconfig anchor not found')
     open(p, 'w').write(s)
-# --- kernel/sched/Makefile ---
 p = 'kernel/sched/Makefile'
 s = open(p).read()
 if 'cpufreq_schedhorizon.o' not in s:
@@ -79,7 +77,6 @@ if 'cpufreq_schedhorizon.o' not in s:
         sys.exit('Makefile anchor not found')
     s = s[:m.end()] + '\n' + lines.rstrip('\n') + s[m.end():]
     open(p, 'w').write(s)
-# --- merlin_defconfig: enable both, default stays schedutil ---
 p = 'arch/arm64/configs/merlin_defconfig'
 ls = open(p).read().splitlines()
 out = []
