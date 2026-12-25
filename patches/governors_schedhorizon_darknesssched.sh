@@ -3,14 +3,12 @@
 # Default remains schedutil: no CPU_FREQ_DEFAULT_GOV_* entry is added
 # for either new governor, and merlin_defconfig is forced to
 # CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y.
-# Sources: cbendot/android_kernel_xiaomi_sm6125 (4.14, same
-# schedutil/boosted_cpu_util lineage as this tree), pinned commit.
+# Sources: cbendot/android_kernel_xiaomi_sm6125, pinned commit,
+# adapted below to this tree's older cpufreq/kthread API.
 set -euo pipefail
 SRC="https://raw.githubusercontent.com/cbendot/android_kernel_xiaomi_sm6125/e758fbe71ad3e36ebbd8d092ef44135f46c1df46/kernel/sched"
 curl -fsSL "$SRC/cpufreq_schedhorizon.c" -o kernel/sched/cpufreq_schedhorizon.c
 curl -fsSL "$SRC/cpufreq_darknesssched.c" -o kernel/sched/cpufreq_darknesssched.c
-# mt6768 tree has no <linux/display_state.h>; treat display as always on
-# (darknesssched then simply never takes its screen-off frequency path).
 sed -i '/#include <linux\/display_state.h>/d' kernel/sched/cpufreq_darknesssched.c
 sed -i 's/is_display_on()/true/g' kernel/sched/cpufreq_darknesssched.c
 grep -q '"schedhorizon"' kernel/sched/cpufreq_schedhorizon.c
@@ -18,6 +16,30 @@ grep -q '"darknesssched"' kernel/sched/cpufreq_darknesssched.c
 ! grep -q 'display_state' kernel/sched/cpufreq_darknesssched.c
 python3 - <<'PY'
 import re, sys
+# --- adapt both governors to this tree's API ---
+for path, prefix in (('kernel/sched/cpufreq_schedhorizon.c', 'sugov'),
+                     ('kernel/sched/cpufreq_darknesssched.c', 'dkgov')):
+    s = open(path).read()
+    for old, new in (('queue_kthread_work', 'kthread_queue_work'),
+                     ('init_kthread_work', 'kthread_init_work'),
+                     ('init_kthread_worker', 'kthread_init_worker'),
+                     ('flush_kthread_worker', 'kthread_flush_worker')):
+        s = s.replace(old, new)
+    if 'sched/types.h' not in s:
+        s = s.replace('#include <linux/kthread.h>',
+                      '#include <linux/kthread.h>\n#include <uapi/linux/sched/types.h>', 1)
+    # policy->{up,down}_transition_delay_us do not exist here
+    s = re.sub(r'\n[ \t]*if \(!policy->up_transition_delay_us\) \{[^}]*\}', '', s)
+    s = re.sub(r'^.*transition_delay_us.*\n', '', s, flags=re.M)
+    # .governor callback dispatch -> init/exit/start/stop/limits
+    s = re.sub(r'static int cpufreq_\w+_cb\(struct cpufreq_policy \*policy,\s*unsigned int event\)\s*\{.*?\n\}\n', '', s, flags=re.S)
+    repl = ('.init = %s_init,\n\t.exit = %s_exit,\n\t.start = %s_start,'
+            '\n\t.stop = %s_stop,\n\t.limits = %s_limits,') % ((prefix,) * 5)
+    s2 = re.sub(r'\.governor\s*=\s*cpufreq_\w+_cb,', repl, s)
+    if s2 == s or 'CPUFREQ_GOV_' in s2:
+        sys.exit('governor registration adaptation failed: ' + path)
+    open(path, 'w').write(s2)
+    print('adapted', path)
 # --- drivers/cpufreq/Kconfig: selectable-only GOV entries ---
 p = 'drivers/cpufreq/Kconfig'
 s = open(p).read()
