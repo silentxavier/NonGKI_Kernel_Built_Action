@@ -428,7 +428,7 @@ jobs:
             tar -C AnyKernel3/ -I zstd -xf clang.tar.zst
             rm AnyKernel3.tar.zst
         elif true; then
-            git clone https://github.com/silentxavier/AnyKernel3.git -b canismajor --depth=1 AnyKernel3 && grep -q "by joris" AnyKernel3/anykernel.sh && grep -q "shoutout to AnyKernel3 by osm0sis" AnyKernel3/anykernel.sh && grep -q "device.name1=merlin" AnyKernel3/anykernel.sh && grep -q "device.name2=merlinx" AnyKernel3/anykernel.sh
+            git clone https://github.com/silentxavier/AnyKernel3.git -b canismajor --depth=1 AnyKernel3 && grep -q "by joris" AnyKernel3/anykernel.sh && grep -q "Anykernel3 by osm0sis @xda-developer" AnyKernel3/anykernel.sh && grep -q "device.name1=merlin" AnyKernel3/anykernel.sh && grep -q "device.name2=merlinx" AnyKernel3/anykernel.sh
         else
             wget -nv -O AnyKernel3.zip ${{ env.ANYKERNEL3_SOURCE }}
             mkdir AnyKernel3
@@ -439,7 +439,7 @@ jobs:
         if [ false = true ]; then # canisMajor fork is Image-only: never pack dtbo.img
             cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img AnyKernel3/
         fi
-        rm -rf AnyKernel3/.git* AnyKernel3/.github AnyKernel3/README.md AnyKernel3/LICENSE && test -f "AnyKernel3/${{ env.KERNEL_IMAGE_NAME }}" && grep -q "by joris" AnyKernel3/anykernel.sh && grep -q "shoutout to AnyKernel3 by osm0sis" AnyKernel3/anykernel.sh && ls -la AnyKernel3
+        rm -rf AnyKernel3/.git* AnyKernel3/.github AnyKernel3/README.md AnyKernel3/LICENSE && test -f "AnyKernel3/${{ env.KERNEL_IMAGE_NAME }}" && grep -q "by joris" AnyKernel3/anykernel.sh && grep -q "Anykernel3 by osm0sis @xda-developer" AnyKernel3/anykernel.sh && ls -la AnyKernel3
 
     - name: Make boot image
       if: env.HAVE_SOURCE_BOOT_IMAGE == 'true' && env.CHECK_FILE_IS_OK == 'true'
