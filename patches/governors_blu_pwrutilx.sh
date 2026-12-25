@@ -3,7 +3,7 @@ set -euo pipefail
 
 echo "=== Add blu_schedutil + pwrutilx governors (selectable only) ==="
 
-KERNEL_DIR="${GITHUB_WORKSPACE}/kernel"
+KERNEL_DIR="$PWD"; test -f "${KERNEL_DIR}/kernel/sched/cpufreq_schedutil.c"
 DEFCONFIG="${KERNEL_DIR}/arch/arm64/configs/merlin_defconfig"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
