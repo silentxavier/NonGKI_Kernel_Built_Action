@@ -342,7 +342,7 @@ jobs:
         fi
 
     - name: Apply LZ4 BBR network package
-      run: cd kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/lz4_bbr_network.sh && bash $GITHUB_WORKSPACE/patches/governors_blu_pwrutilx.sh && bash $GITHUB_WORKSPACE/patches/binder_freeze.sh
+      run: cd kernel_workspace/android-kernel && bash $GITHUB_WORKSPACE/patches/lz4_bbr_network.sh && bash $GITHUB_WORKSPACE/patches/governors_blu_pwrutilx.sh && bash ../../patches/governors_schedhorizon_darknesssched.sh && bash $GITHUB_WORKSPACE/patches/governors_schedhorizon_darknesssched.sh && bash $GITHUB_WORKSPACE/patches/governors_schedhorizon_darknesssched.sh && bash $GITHUB_WORKSPACE/patches/binder_freeze.sh
     - name: Setup ccache
       if: env.ENABLE_CCACHE == 'true'
       uses: hendrikmuhs/ccache-action@v1.2
