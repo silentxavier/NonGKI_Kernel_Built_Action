@@ -426,27 +426,27 @@ jobs:
         cat Image.gz *.dtb > Image.gz-dtb
         mv -f Image.gz-dtb $OUT_BOOT/${{ env.KERNEL_IMAGE_NAME }}
 
-    - name: Create flashable Anykernel3 zip
+    - name: Create flashable Anykernel3 zip (canisMajor fork)
       if: env.CHECK_FILE_IS_OK == 'true' && env.USE_ANYKERNEL3 == 'true'
       run: |
         cd $GITHUB_WORKSPACE/kernel_workspace
-        if [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.gz' ]]; then
+        if false; then # canisMajor fork only: ignore ANYKERNEL3_SOURCE templates
             wget -nv -O AnyKernel3.tar.gz ${{ env.ANYKERNEL3_SOURCE }}
             mkdir AnyKernel3
             tar -C AnyKernel3/ -zxvf AnyKernel3.tar.gz
             rm AnyKernel3.tar.gz
-        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.xz' ]]; then
+        elif false; then
             wget -nv -O AnyKernel3.tar.xz ${{ env.ANYKERNEL3_SOURCE }}
             mkdir AnyKernel3
             tar -C AnyKernel3/ -Jxvf AnyKernel3.tar.xz
             rm AnyKernel3.tar.xz
-        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.zst' ]]; then
+        elif false; then
             wget -nv -O AnyKernel3.tar.zst ${{ env.ANYKERNEL3_SOURCE }}
             mkdir AnyKernel3
             tar -C AnyKernel3/ -I zstd -xf clang.tar.zst
             rm AnyKernel3.tar.zst
-        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.git' ]]; then
-            git clone ${{ env.ANYKERNEL3_SOURCE }} -b ${{ env.ANYKERNEL3_BRANCH }} --depth=1 AnyKernel3
+        elif true; then
+            git clone https://github.com/silentxavier/AnyKernel3.git -b canismajor --depth=1 AnyKernel3 && grep -q "by joris" AnyKernel3/anykernel.sh && grep -q "shoutout to AnyKernel3 by osm0sis" AnyKernel3/anykernel.sh && grep -q "device.name1=merlin" AnyKernel3/anykernel.sh && grep -q "device.name2=merlinx" AnyKernel3/anykernel.sh
         else
             wget -nv -O AnyKernel3.zip ${{ env.ANYKERNEL3_SOURCE }}
             mkdir AnyKernel3
@@ -454,10 +454,10 @@ jobs:
             rm AnyKernel3.zip
         fi
         cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} AnyKernel3/
-        if [ ${{ env.CHECK_DTBO_IS_OK }} = true ]; then
+        if [ false = true ]; then # canisMajor fork is Image-only: never pack dtbo.img
             cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img AnyKernel3/
         fi
-        rm -rf AnyKernel3/.git* AnyKernel3/README.md
+        rm -rf AnyKernel3/.git* AnyKernel3/.github AnyKernel3/README.md AnyKernel3/LICENSE && test -f "AnyKernel3/${{ env.KERNEL_IMAGE_NAME }}" && grep -q "by joris" AnyKernel3/anykernel.sh && grep -q "shoutout to AnyKernel3 by osm0sis" AnyKernel3/anykernel.sh && ls -la AnyKernel3
 
     - name: Make boot image
       if: env.HAVE_SOURCE_BOOT_IMAGE == 'true' && env.CHECK_FILE_IS_OK == 'true'
