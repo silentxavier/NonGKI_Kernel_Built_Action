@@ -218,7 +218,7 @@ jobs:
 
     - name: Apply selected CIP 357+1..+17 backport
       run: |
-        cd android-kernel
+        cd kernel_workspace
         bash $GITHUB_WORKSPACE/patches/cip_357plus17.sh
 
     - name: Setup KernelSU
