@@ -15,17 +15,13 @@ jobs:
           mkdir -p out
           git config --global user.name cip-audit
           git config --global user.email cip-audit@localhost
-          git clone --depth=1 --single-branch --branch kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git kernel
+          git clone --filter=blob:none --no-checkout --depth=1 --single-branch --branch kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git kernel
           cd kernel
           BASE=$(git rev-parse HEAD)
           git remote add shock https://github.com/MrShockWAVEog/android_kernel_xiaomi_mt6768-s.git
-          git fetch --depth=4000 shock personal
+          git fetch --filter=blob:none --depth=4000 shock personal
           SHOCK=$(git rev-parse FETCH_HEAD)
-          echo "BASE=$BASE" | tee ../out/refs.txt
-          echo "SHOCK_PERSONAL=$SHOCK" | tee -a ../out/refs.txt
-          git log --reverse --format='%H %s' $SHOCK --grep='^Linux 4\.14\.357' > ../out/version-commits.txt || true
-          cat ../out/version-commits.txt
-          git log --reverse --format='%H %ad %cd %an %s' --date=short 82e5645459d8d3c4b9f2f1a5e8c0d1b2a3f4e5d6~160..82e5645459d8d3c4b9f2f1a5e8c0d1b2a3f4e5d6 > ../out/before-plus1.txt || git log --reverse --format='%H %ad %cd %an %s' --date=short FETCH_HEAD~4000..FETCH_HEAD --grep='Linux 4.14.357+1' > ../out/before-plus1.txt || true
+          echo "BASE=$BASE SHOCK=$SHOCK" | tee ../out/refs.txt
           python3 - <<'PY'
           import subprocess, re, collections
           def git(*a, check=False):
@@ -34,52 +30,70 @@ jobs:
               return r
           shock=git('rev-parse','FETCH_HEAD',check=True).stdout.strip()
           base=git('rev-parse','HEAD',check=True).stdout.strip()
-          log=git('log','--reverse','--format=%H%x09%ad%x09%cd%x09%an%x09%s','--date=short',shock,check=True).stdout.splitlines()
-          bumps={}
+          fmt='%H%x09%ad%x09%cd%x09%an%x09%s'
+          log=git('log','--reverse','--format='+fmt,'--date=short',shock,check=True).stdout.splitlines()
+          bumps={}; info={}
           for line in log:
-              p=line.split('\t')
+              p=line.split('\t'); info[p[0]]=p
               m=re.fullmatch(r'Linux 4\.14\.357\+(\d+)',p[4])
               if m: bumps[int(m.group(1))]=p[0]
-          print('BUMPS',bumps,flush=True)
           idx={line.split('\t')[0]:i for i,line in enumerate(log)}
-          open('../out/before-plus1.txt','w').write('\n'.join(log[max(0,idx[bumps[1]]-160):idx[bumps[1]]+1]))
-          print(open('../out/before-plus1.txt').read())
-          start=bumps[1]+'~200'
+          before=log[max(0,idx[bumps[1]]-80):idx[bumps[1]]+1]
+          open('../out/before-plus1.txt','w').write('\n'.join(before))
+          print('BEFORE_PLUS1')
+          print('\n'.join(before))
+          mk=git('log','--format=%H %ad %an %s','--date=short',bumps[1]+'~400..'+bumps[17],'--','Makefile').stdout
+          open('../out/makefile-log.txt','w').write(mk); print('MAKEFILE_LOG'); print(mk)
+          def relevant(files):
+              for f in files:
+                  if f.startswith('Documentation/') or f.startswith('tools/') or f.startswith('samples/'): continue
+                  if f.startswith('arch/') and not (f.startswith('arch/arm64/') or f.startswith('arch/arm/')): continue
+                  return True
+              return False
+          start=bumps[1]+'~40'
           commits=git('rev-list','--reverse',f'{start}..{bumps[17]}',check=True).stdout.split()
-          print('RANGE_COMMITS',len(commits),start,bumps[17],flush=True)
           inc=1; rows=[]; counts=collections.Counter(); status=collections.Counter()
+          head=base
           for sha in commits:
-              subj=git('log','-1','--format=%s',sha).stdout.strip()
+              subj=info.get(sha,['','','','','?'])[4] if sha in info else git('log','-1','--format=%s',sha).stdout.strip()
               files=git('diff-tree','--no-commit-id','--name-only','-r',sha).stdout.splitlines()
               cur=inc
-              r=git('cherry-pick','--no-commit',sha)
-              if r.returncode==0:
-                  staged=git('diff','--cached','--name-only').stdout.splitlines()
-                  if staged:
-                      git('commit','-q','-m',subj,check=True); st='clean'
-                  else:
-                      git('reset','-q','--hard','HEAD'); st='empty'
+              if re.fullmatch(r'Linux 4\.14\.357\+\d+',subj):
+                  st='version-bump-skip'
+              elif not relevant(files):
+                  st='irrelevant-skip'
               else:
-                  un=git('diff','--name-only','--diff-filter=U').stdout.splitlines()
-                  st='conflict:'+','.join(un)
-                  git('cherry-pick','--abort'); git('reset','-q','--hard','HEAD')
+                  r=git('merge-tree','--write-tree','--name-only',head,sha)
+                  lines=r.stdout.splitlines()
+                  if r.returncode==0 and lines:
+                      tree=lines[0].strip()
+                      if tree==git('rev-parse',head+'^{tree}').stdout.strip():
+                          st='empty'
+                      else:
+                          new=git('commit-tree',tree,'-p',head,'-m',subj,check=True).stdout.strip()
+                          head=new; st='clean'
+                  else:
+                      st='conflict:'+','.join(lines[1:])
               rows.append((cur,sha,st,subj,';'.join(files)))
               counts[cur]+=1; status[(cur,st.split(':')[0])]+=1
               print(cur,sha[:12],st,subj,flush=True)
               if re.fullmatch(r'Linux 4\.14\.357\+\d+',subj): inc+=1
           with open('../out/audit.tsv','w') as f:
               for row in rows: f.write('\t'.join(map(str,row))+'\n')
+          short=git('diff','--shortstat',base,head).stdout.strip()
+          stat=git('diff','--stat',base,head).stdout
+          open('../out/diffstat.txt','w').write(stat)
           with open('../out/summary.md','w') as f:
-              f.write(f"base {base}\nshock {shock}\nrange {len(commits)}\n\n")
+              f.write(f"base {base}\nshock {shock}\nhead {head}\nSHORTSTAT {short}\n\n")
               for i in range(1,18):
-                  f.write(f"+{i}: total={counts[i]} clean={status[(i,'clean')]} empty={status[(i,'empty')]} conflict={status[(i,'conflict')]}\n")
+                  f.write(f"+{i}: total={counts[i]} clean={status[(i,'clean')]} empty={status[(i,'empty')]} conflict={status[(i,'conflict')]} irrelevant={status[(i,'irrelevant-skip')]} bump={status[(i,'version-bump-skip')]}\n")
               f.write('\nCONFLICTS\n')
               for cur,sha,st,subj,files in rows:
                   if st.startswith('conflict'): f.write(f"+{cur} {sha} {subj} :: {st[9:]}\n")
-          open('../out/diffstat.txt','w').write(git('diff','--stat',f'{base}..HEAD').stdout)
-          open('../out/final-log.txt','w').write(git('log','--oneline',f'{base}..HEAD').stdout)
+          print(open('../out/summary.md').read())
+          for sha in ['7b81191d2dee070fc1081538c435f5aa4439dfb4','e11dd25035ee54e32098181a6ef5626a064165f0','6a8edef9065ec04ac90ec10678c7d4646a3aa555']:
+              open(f'../out/conflict-{sha[:12]}.txt','w').write(git('show','--stat','--patch',sha).stdout)
           PY
-          cat ../out/summary.md
           cat ../out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
