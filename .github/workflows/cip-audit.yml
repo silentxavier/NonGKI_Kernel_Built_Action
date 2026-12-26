@@ -1,0 +1,95 @@
+name: CIP 357+1..+17 audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [canismajor-cip-357plus17-aosp-clang-r487747c]
+    paths: ['.github/workflows/cip-audit.yml']
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Audit CIP increments against base kernel
+        shell: bash
+        run: |
+          set -u
+          mkdir -p out
+          git config --global user.name cip-audit
+          git config --global user.email cip-audit@localhost
+          git clone --filter=blob:none --single-branch --branch kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git kernel
+          cd kernel
+          BASE=$(git rev-parse HEAD)
+          git remote add shock https://github.com/MrShockWAVEog/android_kernel_xiaomi_mt6768-s.git
+          git fetch --filter=blob:none shock personal
+          SHOCK=$(git rev-parse FETCH_HEAD)
+          echo "BASE=$BASE" | tee ../out/refs.txt
+          echo "SHOCK_PERSONAL=$SHOCK" | tee -a ../out/refs.txt
+          echo "MERGE_BASE=$(git merge-base $BASE $SHOCK || echo none)" | tee -a ../out/refs.txt
+          git log --reverse --format='%H %s' $SHOCK --grep='^Linux 4\.14\.35[0-9]' > ../out/version-commits.txt || true
+          cat ../out/version-commits.txt
+          python3 - <<'PY'
+          import subprocess, re, collections, os
+          def git(*a, check=False):
+              r=subprocess.run(['git']+list(a), text=True, capture_output=True)
+              if check and r.returncode: raise SystemExit(r.stdout+r.stderr)
+              return r
+          shock=git('rev-parse','FETCH_HEAD',check=True).stdout.strip()
+          base=git('rev-parse','HEAD',check=True).stdout.strip()
+          log=git('log','--reverse','--format=%H%x09%s',shock,check=True).stdout.splitlines()
+          bumps={}
+          for line in log:
+              sha,subj=line.split('\t',1)
+              m=re.fullmatch(r'Linux 4\.14\.357\+(\d+)',subj)
+              if m: bumps[int(m.group(1))]=sha
+          print('BUMPS',bumps)
+          # boundary: last Linux 4.14.357 (no +) or 4.14.356 before +1 bump, in shock history
+          idx={line.split('\t',1)[0]:i for i,line in enumerate(log)}
+          boundary=None
+          for line in log[:idx[bumps[1]]]:
+              sha,subj=line.split('\t',1)
+              if re.fullmatch(r'Linux 4\.14\.(356|357)([-+].*)?',subj) and '+1' not in subj:
+                  boundary=(sha,subj)
+          print('BOUNDARY',boundary)
+          with open('../out/boundary.txt','w') as f: f.write(str(boundary)+'\n'+str(bumps)+'\n')
+          start=boundary[0] if boundary else bumps[1]+'~200'
+          commits=git('rev-list','--reverse',f'{start}..{bumps[17]}',check=True).stdout.split()
+          print('RANGE_COMMITS',len(commits),start,bumps[17])
+          inc=1; rows=[]; counts=collections.Counter(); status=collections.Counter()
+          for sha in commits:
+              subj=git('log','-1','--format=%s',sha).stdout.strip()
+              files=git('diff-tree','--no-commit-id','--name-only','-r',sha).stdout.splitlines()
+              cur=inc
+              r=git('cherry-pick','--no-commit',sha)
+              if r.returncode==0:
+                  staged=git('diff','--cached','--name-only').stdout.splitlines()
+                  if staged:
+                      git('commit','-q','-m',subj,check=True); st='clean'
+                  else:
+                      git('reset','-q','--hard','HEAD'); st='empty'
+              else:
+                  un=git('diff','--name-only','--diff-filter=U').stdout.splitlines()
+                  st='conflict:'+','.join(un)
+                  git('cherry-pick','--abort'); git('reset','-q','--hard','HEAD')
+              rows.append((cur,sha,st,subj,';'.join(files)))
+              counts[cur]+=1; status[(cur,st.split(':')[0])]+=1
+              print(cur,sha[:12],st,subj,flush=True)
+              if re.fullmatch(r'Linux 4\.14\.357\+\d+',subj): inc+=1
+          with open('../out/audit.tsv','w') as f:
+              for row in rows: f.write('\t'.join(map(str,row))+'\n')
+          with open('../out/summary.md','w') as f:
+              f.write(f"base {base}\nshock {shock}\nboundary {boundary}\nrange {len(commits)}\n\n")
+              for i in range(1,18):
+                  f.write(f"+{i}: total={counts[i]} clean={status[(i,'clean')]} empty={status[(i,'empty')]} conflict={status[(i,'conflict')]}\n")
+              f.write('\nCONFLICTS\n')
+              for cur,sha,st,subj,files in rows:
+                  if st.startswith('conflict'): f.write(f"+{cur} {sha} {subj} :: {st[9:]}\n")
+          git('diff','--stat',f'{base}..HEAD')
+          open('../out/diffstat.txt','w').write(git('diff','--stat',f'{base}..HEAD').stdout)
+          open('../out/final-log.txt','w').write(git('log','--oneline',f'{base}..HEAD').stdout)
+          PY
+          cat ../out/summary.md
+          cat ../out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cip-audit
+          path: out/
