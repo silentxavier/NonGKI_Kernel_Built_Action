@@ -2,7 +2,7 @@
 # canisMajor CIP backport: selected 4.14.357+1..+17 fixes from
 # MrShockWAVEog/android_kernel_xiaomi_mt6768-s branch personal.
 # Exact CIP range: 92634d3c87e65992a24297e2643e196661cf00b5 (last personal
-# commit before +1) .. Linux 4.14.357+17 bump. 275 commits incl. 17 bumps.
+# commit before +1) .. Linux 4.14.357+17 bump. 362 commits incl. 17 bumps.
 # Selection: skip version bumps (final EXTRAVERSION set below), skip commits
 # touching only non-arm64 arch/Documentation/tools/samples, skip empty
 # (already in base), skip 3 known conflicts:
@@ -35,7 +35,7 @@ for line in log:
 assert sorted(bumps)==list(range(1,18)), bumps
 commits=git('rev-list','--reverse',f'{start}..{bumps[17]}',check=True).stdout.split()
 print('CIP range commits:',len(commits),start,'..',bumps[17],flush=True)
-assert len(commits)==275, len(commits)
+assert len(commits)==362, len(commits)
 known_conflicts={
  '7b81191d2dee070fc1081538c435f5aa4439dfb4',
  'e11dd25035ee54e32098181a6ef5626a064165f0',
