@@ -6,7 +6,7 @@ on:
     paths: ['.github/workflows/cip-audit.yml']
 jobs:
   audit:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Audit CIP increments against base kernel
         shell: bash
@@ -15,44 +15,38 @@ jobs:
           mkdir -p out
           git config --global user.name cip-audit
           git config --global user.email cip-audit@localhost
-          git clone --filter=blob:none --single-branch --branch kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git kernel
+          git clone --depth=1 --single-branch --branch kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s.git kernel
           cd kernel
           BASE=$(git rev-parse HEAD)
           git remote add shock https://github.com/MrShockWAVEog/android_kernel_xiaomi_mt6768-s.git
-          git fetch --filter=blob:none shock personal
+          git fetch --depth=4000 shock personal
           SHOCK=$(git rev-parse FETCH_HEAD)
           echo "BASE=$BASE" | tee ../out/refs.txt
           echo "SHOCK_PERSONAL=$SHOCK" | tee -a ../out/refs.txt
-          echo "MERGE_BASE=$(git merge-base $BASE $SHOCK || echo none)" | tee -a ../out/refs.txt
-          git log --reverse --format='%H %s' $SHOCK --grep='^Linux 4\.14\.35[0-9]' > ../out/version-commits.txt || true
+          git log --reverse --format='%H %s' $SHOCK --grep='^Linux 4\.14\.357' > ../out/version-commits.txt || true
           cat ../out/version-commits.txt
+          git log --reverse --format='%H %ad %cd %an %s' --date=short 82e5645459d8d3c4b9f2f1a5e8c0d1b2a3f4e5d6~160..82e5645459d8d3c4b9f2f1a5e8c0d1b2a3f4e5d6 > ../out/before-plus1.txt || git log --reverse --format='%H %ad %cd %an %s' --date=short FETCH_HEAD~4000..FETCH_HEAD --grep='Linux 4.14.357+1' > ../out/before-plus1.txt || true
           python3 - <<'PY'
-          import subprocess, re, collections, os
+          import subprocess, re, collections
           def git(*a, check=False):
-              r=subprocess.run(['git']+list(a), text=True, capture_output=True,errors='replace')
+              r=subprocess.run(['git']+list(a), text=True, capture_output=True, errors='replace')
               if check and r.returncode: raise SystemExit(r.stdout+r.stderr)
               return r
           shock=git('rev-parse','FETCH_HEAD',check=True).stdout.strip()
           base=git('rev-parse','HEAD',check=True).stdout.strip()
-          log=git('log','--reverse','--format=%H%x09%s',shock,check=True).stdout.splitlines()
+          log=git('log','--reverse','--format=%H%x09%ad%x09%cd%x09%an%x09%s','--date=short',shock,check=True).stdout.splitlines()
           bumps={}
           for line in log:
-              sha,subj=line.split('\t',1)
-              m=re.fullmatch(r'Linux 4\.14\.357\+(\d+)',subj)
-              if m: bumps[int(m.group(1))]=sha
-          print('BUMPS',bumps)
-          # boundary: last Linux 4.14.357 (no +) or 4.14.356 before +1 bump, in shock history
-          idx={line.split('\t',1)[0]:i for i,line in enumerate(log)}
-          boundary=None
-          for line in log[:idx[bumps[1]]]:
-              sha,subj=line.split('\t',1)
-              if re.fullmatch(r'Linux 4\.14\.(356|357)([-+].*)?',subj) and '+1' not in subj:
-                  boundary=(sha,subj)
-          print('BOUNDARY',boundary)
-          with open('../out/boundary.txt','w') as f: f.write(str(boundary)+'\n'+str(bumps)+'\n')
-          start=boundary[0] if boundary else bumps[1]+'~200'
+              p=line.split('\t')
+              m=re.fullmatch(r'Linux 4\.14\.357\+(\d+)',p[4])
+              if m: bumps[int(m.group(1))]=p[0]
+          print('BUMPS',bumps,flush=True)
+          idx={line.split('\t')[0]:i for i,line in enumerate(log)}
+          open('../out/before-plus1.txt','w').write('\n'.join(log[max(0,idx[bumps[1]]-160):idx[bumps[1]]+1]))
+          print(open('../out/before-plus1.txt').read())
+          start=bumps[1]+'~200'
           commits=git('rev-list','--reverse',f'{start}..{bumps[17]}',check=True).stdout.split()
-          print('RANGE_COMMITS',len(commits),start,bumps[17])
+          print('RANGE_COMMITS',len(commits),start,bumps[17],flush=True)
           inc=1; rows=[]; counts=collections.Counter(); status=collections.Counter()
           for sha in commits:
               subj=git('log','-1','--format=%s',sha).stdout.strip()
@@ -76,13 +70,12 @@ jobs:
           with open('../out/audit.tsv','w') as f:
               for row in rows: f.write('\t'.join(map(str,row))+'\n')
           with open('../out/summary.md','w') as f:
-              f.write(f"base {base}\nshock {shock}\nboundary {boundary}\nrange {len(commits)}\n\n")
+              f.write(f"base {base}\nshock {shock}\nrange {len(commits)}\n\n")
               for i in range(1,18):
                   f.write(f"+{i}: total={counts[i]} clean={status[(i,'clean')]} empty={status[(i,'empty')]} conflict={status[(i,'conflict')]}\n")
               f.write('\nCONFLICTS\n')
               for cur,sha,st,subj,files in rows:
                   if st.startswith('conflict'): f.write(f"+{cur} {sha} {subj} :: {st[9:]}\n")
-          git('diff','--stat',f'{base}..HEAD')
           open('../out/diffstat.txt','w').write(git('diff','--stat',f'{base}..HEAD').stdout)
           open('../out/final-log.txt','w').write(git('log','--oneline',f'{base}..HEAD').stdout)
           PY
