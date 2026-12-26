@@ -1,6 +1,6 @@
 name: KowSU transform (temporary)
 on:
-  workflow_dispatch:
+  push:
 permissions:
   contents: write
 jobs:
