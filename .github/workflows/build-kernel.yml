@@ -216,6 +216,11 @@ jobs:
             echo "HAVE_SOURCE_BOOT_IMAGE=true" >> $GITHUB_ENV
         fi
 
+    - name: Apply selected CIP 357+1..+17 backport
+      run: |
+        cd android-kernel
+        bash $GITHUB_WORKSPACE/patches/cip_357plus17.sh
+
     - name: Setup KernelSU
       if: env.ENABLE_KERNELSU == 'true'
       run: |
