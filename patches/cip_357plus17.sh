@@ -53,7 +53,7 @@ for sha in commits:
     cur=inc
     if re.fullmatch(r'Linux 4\.14\.357\+\d+',subj):
         st='version-bump-skip'
-    elif sha in known_conflicts:
+    elif sha in known_conflicts or sha.startswith('1919300bd995'):
         st='known-conflict-skip'
     elif not relevant(files):
         st='irrelevant-skip'
