@@ -1,0 +1,53 @@
+name: KowSU transform (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  transform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Transform build workflow to KowSU without SUSFS
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('.github/workflows/build-kernel.yml')
+          lines = p.read_text().splitlines(True)
+          drop = ['CONFIG_KSU_EXTRAS','CONFIG_KSU_MAGIC','CONFIG_BAKA','CONFIG_KSU_TAMPER','CONFIG_KSU_THRONE','CONFIG_KSU_FEATURE','CONFIG_KSU_SUSFS=y','ENABLE_SUSFS','SUSFS_REPO','susfs','BakaSU','Baka-SU']
+          out=[]; skipping=False
+          for line in lines:
+              if 'ENABLE_SUSFS' in line and 'if [' in line:
+                  skipping=True; continue
+              if skipping:
+                  if 'ENABLE_NOMOUNT' in line:
+                      skipping=False
+                  else:
+                      continue
+              if any(t in line for t in drop):
+                  continue
+              out.append(line)
+              if 'CONFIG_KSU=y' in line:
+                  out.append(line.replace('CONFIG_KSU=y', '# CONFIG_KSU_SUSFS is not set'))
+          assert not skipping
+          text=''.join(out)
+          assert 'SUSFS' not in text.replace('# CONFIG_KSU_SUSFS is not set','')
+          assert 'Baka' not in text
+          assert 'ENABLE_NOMOUNT' in text
+          p.write_text(text)
+          c = pathlib.Path('config-xxksu.env')
+          ct = c.read_text()
+          ct = ct.replace('ADD_KPROBES_CONFIG=false','ADD_KPROBES_CONFIG=true')
+          assert 'midori01/KernelSU' in ct and 'KERNELSU_TAG=kow' in ct
+          assert 'SUSFS' not in ct and 'Baka' not in ct
+          c.write_text(ct)
+          PY
+          git diff --stat
+          git diff
+      - name: Commit and push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/workflows/build-kernel.yml config-xxksu.env
+          git commit -m 'ci: KowSU without SUSFS, kprobes hooks, keep NoMount'
+          git push
