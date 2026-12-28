@@ -14,16 +14,17 @@ jobs:
           set +e
           source config-xxksu.env
           git clone --depth=1 --filter=blob:none --sparse -b "$KERNEL_SOURCE_BRANCH" "$KERNEL_SOURCE" k || exit 1
-          cd k && git sparse-checkout set kernel/sched include/linux arch/arm64/configs init kernel arch/arm64/Kconfig* && cd ..
-          echo '== cass.c external symbols =='
+          cd k && git sparse-checkout set kernel/sched include/linux arch/arm64/configs init && cd ..
+          ls k/kernel/sched/fair.c || exit 1
+          echo '== cass.c head =='
           B=https://raw.githubusercontent.com/xellDart/android_kernel_xiaomi_sm6150/29bc5431fadda8b9455ca3483e1ca4196aaeca52
-          curl -sL $B/kernel/sched/cass.c -o /tmp/cass.c; sed -n '1,220p' /tmp/cass.c
+          curl -sL $B/kernel/sched/cass.c -o /tmp/cass.c; sed -n '40,220p' /tmp/cass.c
           echo '== symbol presence in MTK =='
-          for s in cpu_util_cum rt_avg running_bw avg_irqload idle_get_state exit_latency sync_entity_load_avg task_util_est cpu_of nr_cpu_ids raw_smp_processor_id for_each_cpu_and cpus_share_cache sysctl_sched_use_walt_cpu_util walt_ravg_window cumulative_runnable_avg util_avg runnable_avg; do echo "-- $s $(grep -RIn \"$s\" k/kernel/sched k/include/linux 2>/dev/null | wc -l)"; grep -RIn "$s" k/kernel/sched/sched.h k/kernel/sched/fair.c k/kernel/sched/walt.h k/kernel/sched/walt.c k/include/linux/cpuidle.h k/include/linux/sched.h 2>/dev/null | head -8; done
-          echo '== Kconfig SCHED_WALT/CASS locations MTK =='; grep -RIn 'config SCHED_WALT\|config SCHED_CASS\|SCHED_WALT' k/init k/kernel/Kconfig* k/arch/arm64/Kconfig* k/arch/arm64/configs/merlin_defconfig 2>/dev/null | head -60
-          echo '== Kconfig SCHED_CASS ref search files =='
-          for f in init/Kconfig kernel/Kconfig.preempt arch/arm64/Kconfig drivers/cpufreq/Kconfig; do echo "-- $f"; curl -sL $B/$f | grep -n 'SCHED_CASS\|SCHED_WALT' -B2 -A6 | head -40; done
+          for s in cpu_util_cum rt_avg running_bw avg_irqload idle_get_state exit_latency sync_entity_load_avg task_util_est cpu_of nr_cpu_ids raw_smp_processor_id for_each_cpu_and cpus_share_cache sysctl_sched_use_walt_cpu_util walt_ravg_window cumulative_runnable_avg; do echo "-- $s"; grep -RIn "$s" k/kernel/sched/sched.h k/kernel/sched/fair.c k/kernel/sched/walt.h k/include/linux/cpuidle.h k/include/linux/sched.h 2>/dev/null | head -8; done
+          echo '== Kconfig MTK raw =='
+          M=https://raw.githubusercontent.com/silentxavier/android_kernel_xiaomi_mt6768-s/$KERNEL_SOURCE_BRANCH
+          for f in init/Kconfig kernel/Kconfig.preempt arch/arm64/Kconfig drivers/cpufreq/Kconfig kernel/Kconfig.hz; do echo "-- MTK $f"; curl -sL $M/$f | grep -n 'config SCHED_WALT\|config SCHED_CASS\|SCHED_WALT' -B2 -A6 | head -40; echo "-- REF $f"; curl -sL $B/$f | grep -n 'config SCHED_CASS' -B2 -A8 | head -40; done
+          grep -n SCHED_WALT k/arch/arm64/configs/merlin_defconfig; grep -RIn 'config SCHED_WALT' -A6 k/init/ | head -40
           echo '== fair tail anchor =='; grep -n 'const struct sched_class fair_sched_class' -B 15 -A 25 k/kernel/sched/fair.c
-          echo '== select_task_rq_fair definition =='; grep -n '^static int select_task_rq_fair\|^int select_task_rq_fair\|select_task_rq_fair(struct' -A 30 k/kernel/sched/fair.c | head -80
-          echo '== rt anchor =='; grep -n 'select_task_rq_rt' -B3 -A12 k/kernel/sched/rt.c | head -80
+          echo '== select_task_rq_fair definition =='; grep -n 'select_task_rq_fair(struct' -A 25 k/kernel/sched/fair.c | head -60
           echo AUDIT2_DONE
