@@ -1,0 +1,31 @@
+name: Audit CASS 4.14 MT6768
+on: workflow_dispatch
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit MT6768 sched and 4.14 CASS reference
+        run: |
+          set +e
+          source config-xxksu.env
+          echo "KERNEL_SOURCE=$KERNEL_SOURCE BRANCH=$KERNEL_BRANCH DEFCONFIG=$KERNEL_DEFCONFIG"
+          git clone --depth=1 --filter=blob:none --sparse -b "$KERNEL_BRANCH" "$KERNEL_SOURCE" k
+          cd k && git sparse-checkout set kernel/sched include/linux arch/arm64/configs arch/arm64/boot/dts/mediatek arch/arm64/include/asm && cd ..
+          head -5 k/Makefile; ls k/kernel/sched
+          echo '== existing CASS =='; grep -RIn 'CASS\|cass_' k/kernel/sched k/include/linux/sched.h | head -50
+          echo '== select_task_rq_fair =='; grep -n 'select_task_rq_fair' -A 90 k/kernel/sched/fair.c | head -140
+          echo '== sched helpers =='
+          for s in capacity_orig_of arch_scale_cpu_capacity cpu_capacity cpu_util cpu_util_cfs sched_avg task_util uclamp cpus_share_cache cpu_smt_mask idle_cpu available_idle_cpu sched_idle_cpu cpu_active_mask sched_domain_span wake_up_idle task_cpu cpu_rq rq_clock SD_SHARE_CPUCAPACITY SD_SHARE_PKG_RESOURCES per_cpu cpu_scale; do echo "-- $s"; grep -RIn "$s" k/kernel/sched/sched.h k/kernel/sched/fair.c k/kernel/sched/core.c k/include/linux/topology.h k/arch/arm64/include/asm/topology.h 2>/dev/null | head -12; done
+          echo '== Kconfig sched =='; grep -nE 'config (SCHED|ENERGY|WALT|HMP|UCLAMP|FAIR|CFS|RT_GROUP|CPU_FREQ)' -A 4 k/kernel/sched/Kconfig* k/arch/arm64/Kconfig* 2>/dev/null | head -220; ls k/kernel/sched/Kconfig* 2>/dev/null; grep -RIn 'SCHED_WALT\|ENERGY_MODEL\|SCHED_HMP\|UCLAMP' k/kernel/sched/Kconfig* k/arch/arm64/configs/$KERNEL_DEFCONFIG 2>/dev/null | head -80
+          echo '== sched Makefile =='; cat k/kernel/sched/Makefile
+          echo '== defconfig sched =='; grep -nE 'SCHED|ENERGY|WALT|HMP|UCLAMP|CASS|NR_CPUS|CPU_FREQ_GOV' k/arch/arm64/configs/$KERNEL_DEFCONFIG
+          echo '== capacity dts =='; grep -RIn 'capacity-dmips-mhz\|dynamic-power' k/arch/arm64/boot/dts/mediatek/mt6768* 2>/dev/null | head -40
+          echo '== sched.h rq/cfs structs =='; grep -n 'struct rq {\|struct cfs_rq {\|unsigned long cpu_capacity\|capacity_orig\|util_avg\|runnable_avg\|load_avg' -A 3 k/kernel/sched/sched.h | head -160
+          echo '== 4.14 CASS reference xellDart sm6150 =='
+          B=https://raw.githubusercontent.com/xellDart/android_kernel_xiaomi_sm6150/29bc5431fadda8b9455ca3483e1ca4196aaeca52
+          for f in kernel/sched/cass.c kernel/sched/fair.c kernel/sched/sched.h kernel/sched/Makefile kernel/sched/Kconfig; do curl -sL $B/$f -o /tmp/$(basename $f).ref; echo "$f $(wc -l </tmp/$(basename $f).ref)"; done
+          grep -n '^#include\|cass_\|capacity\|cpu_util\|sched_avg\|walt\|uclamp' /tmp/cass.c.ref | head -120
+          echo '-- ref fair cass'; grep -n 'cass' -B 8 -A 18 /tmp/fair.c.ref | head -120
+          echo '-- ref Kconfig/Makefile/sched.h cass'; grep -n 'CASS\|cass' -B 3 -A 8 /tmp/Kconfig.ref /tmp/Makefile.ref /tmp/sched.h.ref | head -120
+          echo AUDIT_DONE
