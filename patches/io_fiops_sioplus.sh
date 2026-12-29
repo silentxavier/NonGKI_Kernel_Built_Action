@@ -3,12 +3,12 @@
 # Shockwave personal has no FIOPS/SIOPlus (searched 2026-12-29), so use
 # standard 4.14 sources pinned from AkameKernel-begonia (4.14) commit
 # 934f89f831f092eaff948bba64eca3f3b0208a25.
-set -euo pipefail
+set -euox pipefail
 SRC="https://raw.githubusercontent.com/Anonym3310/AkameKernel-begonia/934f89f831f092eaff948bba64eca3f3b0208a25/block"
 curl -fsSL "$SRC/fiops-iosched.c" -o block/fiops-iosched.c
 curl -fsSL "$SRC/sioplus-iosched.c" -o block/sioplus-iosched.c
-grep -q 'elevator_name = "fiops"' block/fiops-iosched.c
-grep -q 'elevator_name = "sioplus"' block/sioplus-iosched.c
+grep -Eq 'elevator_name[[:space:]]*=[[:space:]]*"fiops"' block/fiops-iosched.c
+grep -Eq 'elevator_name[[:space:]]*=[[:space:]]*"sioplus"' block/sioplus-iosched.c
 python3 - <<'PY'
 import re, collections, pathlib
 # block/Makefile
