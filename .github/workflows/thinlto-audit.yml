@@ -1,0 +1,33 @@
+name: thinlto-audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [canismajor-thinlto]
+    paths: ['.github/workflows/thinlto-audit.yml']
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit ThinLTO support (merlin xxksu, clang 4.14)
+        run: |
+          set -x
+          grep -E '^(KERNEL_SOURCE|KERNEL_BRANCH|DEFCONFIG_NAME|USE_CLANG|CLANG_|DISABLE_LTO|EXTRA_CMDS)=' config-xxksu.env || true
+          git clone --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s kernel
+          cd kernel
+          git log -1 --oneline
+          head -6 Makefile
+          echo '== defconfig LTO/CFI =='
+          grep -nE 'CONFIG_(LTO|THINLTO|CFI|SHADOW_CALL|LOCALVERSION)' arch/arm64/configs/merlin_defconfig || echo NO_LTO_LINES_IN_DEFCONFIG
+          echo '== Kconfig LTO symbols =='
+          grep -rnE '^(menu)?config (LTO|THINLTO|ARCH_SUPPORTS_LTO|CFI)' --include='Kconfig*' . | head -80 || true
+          grep -rn -A6 -E '^config (LTO_CLANG|THINLTO|LTO_NONE|LTO_CLANG_THIN|LTO_CLANG_FULL)$' --include='Kconfig*' . | head -120 || true
+          echo '== Makefile LTO flags =='
+          grep -rnE 'THINLTO|LTO_CLANG|flto|thinlto|ld\.lld|LLVM' Makefile arch/arm64/Makefile scripts/Makefile* 2>/dev/null | head -160 || true
+          echo '== scripts/config trial (one line each) =='
+          cp arch/arm64/configs/merlin_defconfig /tmp/trial_defconfig
+          ls -l scripts/config || true
+          ./scripts/config --file /tmp/trial_defconfig --enable LTO_CLANG || true
+          ./scripts/config --file /tmp/trial_defconfig --enable THINLTO || true
+          grep -nE 'CONFIG_(LTO|THINLTO)' /tmp/trial_defconfig || true
+          echo THINLTO_AUDIT_DONE
