@@ -1,0 +1,33 @@
+name: cve43499-audit
+# Audit only. Do NOT dispatch Build Kernel from this branch until user orders it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [canismajor-cve43499]
+    paths: ['.github/workflows/cve43499-audit.yml']
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit CVE-2026-43499 rtmutex 3bfdc63936dd on 4.14 merlin
+        run: |
+          set -x
+          echo 'Upstream: rtmutex: Use waiter::task instead of current in remove_waiter() 3bfdc63936dd4773109b7b8c280c0f3b5ae7d349'
+          git clone --depth=1 -b kernel-tree-6-upstream-357 https://github.com/silentxavier/android_kernel_xiaomi_mt6768-s kernel
+          cd kernel
+          git log -1 --oneline
+          head -6 Makefile
+          ls -l kernel/locking/rtmutex.c kernel/locking/rtmutex_common.h include/linux/rtmutex.h 2>/dev/null || true
+          echo '== remove_waiter in 4.14 =='
+          grep -n -B3 -A45 'remove_waiter' kernel/locking/rtmutex.c | head -160 || true
+          echo '== waiter struct / task field =='
+          grep -rn -A18 'struct rt_mutex_waiter' kernel/locking/ include/linux/ | head -80 || true
+          echo '== current pi_lock / pi_blocked_on in rtmutex =='
+          grep -nE 'current->(pi_lock|pi_blocked_on)|waiter->task' kernel/locking/rtmutex.c | head -80 || true
+          echo '== proxy lock callers (futex requeue PI) =='
+          grep -rnE 'rt_mutex_start_proxy_lock|rt_mutex_finish_proxy_lock|rt_mutex_cleanup_proxy_lock' kernel/ include/ | head -80 || true
+          echo '== upstream patch apply check (expected context drift) =='
+          curl -fsSL https://github.com/kernelorg-mirror/linux_kernel_git_stable_linux/commit/3bfdc63936dd4773109b7b8c280c0f3b5ae7d349.patch -o /tmp/cve43499.patch && head -80 /tmp/cve43499.patch || echo PATCH_FETCH_FAILED
+          git apply --check -v /tmp/cve43499.patch && echo APPLY_CHECK_OK || echo APPLY_CHECK_FAILED_BACKPORT_NEEDED
+          echo CVE43499_AUDIT_DONE_NO_BUILD
