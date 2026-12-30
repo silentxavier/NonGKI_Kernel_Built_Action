@@ -153,7 +153,7 @@ late_initcall(wakelock_blocker_init);
 anchor='static void wakeup_source_activate(struct wakeup_source *ws)\n'
 assert s.count(anchor)==1, 'activate anchor'
 s=s.replace(anchor, code+anchor,1)
-hook='\tif (ws->active)\n\t\treturn;\n'
+hook=anchor+'{\n'
 assert s.count(hook)==1, 'hook anchor count %d' % s.count(hook)
 s=s.replace(hook, hook+'\tif (wakelock_blocker_should_block(ws)) {\n\t\tatomic64_inc(&wl_blocked_count);\n\t\tpr_info_ratelimited("wakelock_blocker: blocked %s\\n", ws->name);\n\t\treturn;\n\t}\n',1)
 open(p,'w').write(s)
